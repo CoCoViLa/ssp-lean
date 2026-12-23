@@ -236,7 +236,8 @@ theorem searchN_complete {S : Spec V} : ∀ (n : Nat) {G : List V}, missing S.at
       intro hbk
       have hap := next_none hdone r hr
       unfold applicable at hap
-      rw [ite_eq_right (fun hsub => hbk (hsub hb)), ite_eq_left (fun a ha => ihi a ha hs)] at hap
+      have hin : r.ins ⊆ (searchN S (n + 1) G).known := fun a ha => ihi a ha hs
+      rw [ite_eq_right (fun hsub => hbk (hsub hb)), ite_eq_left hin] at hap
       obtain ⟨bs, hbs⟩ := bodiesFor_isSome (sub := searchN S n) (G := G)
         (st := searchN S (n + 1) G) (ss := r.subs) (fun s hsr y hy => by
           unfold bodyFor

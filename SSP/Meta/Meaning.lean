@@ -90,6 +90,7 @@ theorem read_eq_map {σ : Store V α} {τ : V → α} : ∀ {vs : List V},
 def FixedIn (M : Family V α) (τ : V → α) (C : Ctx V) (L : List V) (v : V) : Prop :=
   ∃ L', L' ⊆ L ∧ L' ⊆ C.deps [v] ∧ Fixes M τ L' v
 
+omit [DecidableEq V] in
 theorem FixedIn.fixes {M : Family V α} {τ : V → α} {C : Ctx V} {L : List V} {v : V}
     (h : FixedIn M τ C L v) : Fixes M τ L v := by
   obtain ⟨L', hs, _, h⟩ := h
@@ -101,6 +102,7 @@ theorem FixedIn.mono {M : Family V α} {τ : V → α} {C : Ctx V} {L L' : List 
   obtain ⟨L₀, h₁, h₂, h₃⟩ := h
   exact ⟨L₀, fun _ hx => hs (h₁ hx), h₂, h₃⟩
 
+omit [DecidableEq V] in
 /-- One set of given attributes fixes all of the known attributes `vs`. -/
 theorem Agrees.fixes_all {M : Family V α} {G : List V} {τ : V → α} {C : Ctx V} {σ : Store V α}
     (h : Agrees M G τ C σ) : ∀ {vs : List V}, (∀ v ∈ vs, C.knows v = true) →
