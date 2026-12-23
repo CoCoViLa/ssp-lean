@@ -38,10 +38,6 @@ theorem missing_filter (U : List V) {Γ Δ : List V} (h : Γ ⊆ Δ) :
   · simp [hu, h hu]
   · simp [hu]
 
-theorem missing_mono {U Γ Δ : List V} (h : Γ ⊆ Δ) : missing U Δ ≤ missing U Γ := by
-  rw [missing_filter U h]
-  exact List.length_filter_le _ _
-
 theorem missing_lt {U Γ Δ : List V} (h : Γ ⊆ Δ) {x : V} (hU : x ∈ U) (hΔ : x ∈ Δ) (hΓ : x ∉ Γ) :
     missing U Δ < missing U Γ := by
   rw [missing_filter U h]
