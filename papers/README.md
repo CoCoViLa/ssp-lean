@@ -7,11 +7,10 @@ Bibliography: [`references.bib`](references.bib).
 Comments in the Lean code cite by key, such as `[Grigorenko2010, Def. 4.8]`. The
 keys are in the table and in the bibliography. Pages are the printed ones.
 
-"Read" says whether the paper itself was read for this formalization. The other
-entries are placed by title, abstract or citation, and their role has to be
-checked against the text.
+"Used" says which parts of a paper the formalization is based on. The papers with
+"no" are listed as background or related work, or are still to be used.
 
-| Paper | Key and PDF | Read | Role |
+| Paper | Key and PDF | Used | Role |
 |---|---|---|---|
 | Mints, Tyugu 1982, [Justification of the structural synthesis of programs](https://doi.org/10.1016/0167-6423(83)90016-3) | [MintsTyugu1982Justification](pdf/mints-tyugu-1982-justification.pdf) | sections 3 to 5, appendix | Rules, program extraction, and completeness: `Derives`, `eval`, `IsModel`, `entails_iff_derives` (Theorem 1), `derives_iff_entails` (Theorem 2) |
 | Mints, Tyugu 1982, [The completeness of structural synthesis rules](https://m.mathnet.ru/eng/dan45142) | [MintsTyugu1982Completeness](pdf/mints-tyugu-1982-completeness-ru.pdf) (Russian) | yes | Theorem 1: the SSP rules derive exactly what intuitionistic natural deduction derives. `Derives` states the rules without the program terms, and `derives_iff_entails` is this theorem |
