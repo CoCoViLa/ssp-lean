@@ -89,7 +89,7 @@ theorem derives_iff_entails [DecidableEq V] {S : Spec V} {G goals : List V} :
       intro A hA
       obtain ⟨r, hr, rfl⟩ := List.mem_map.1 hA
       exact forces_rel hW hr _
-    have hgoals := h.sound _ ⟨w, hw⟩ hS ⟨w, hw⟩ (List.Subset.refl _)
+    have hgoals := h.sound (Kripke.ofWorlds Ws) ⟨w, hw⟩ hS ⟨w, hw⟩ (List.Subset.refl _)
       (forces_vars.2 fun x hx => hG hx)
     exact hgw (forces_vars.1 hgoals g hg)
 

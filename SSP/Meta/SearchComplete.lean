@@ -9,7 +9,7 @@ Its plans are accepted by the checker, and it finds a plan for everything that
 is derivable.
 
 This is completeness of the search for the rules, not of the rules for
-intuitionistic logic (see `SSP/Core/Derivable.lean`). The search can take
+intuitionistic logic (see `SSP/Logic/Rules.lean`). The search can take
 exponential time [Grigorenko2010, Remark 4.2, p. 42], as intuitionistic
 propositional logic is PSPACE-complete [Statman1979].
 

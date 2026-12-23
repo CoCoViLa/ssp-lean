@@ -7,16 +7,13 @@ import SSP.Core.Syntax
 relations of `S`. It is the logical reading of a specification: a relation
 `[x -> y], a -> b` is the implication `(x → y) → a → b`.
 
-These are the structural synthesis rules without their program terms. That they
-derive exactly what intuitionistic logic derives is Theorem 2 of
-[MintsTyugu1982Justification, p. 228], Theorem 1 of
-[MintsTyugu1982Completeness, p. 293] and Theorem 3.2 of
-[MatskinTyugu2001, p. 8]. It is not formalized here.
+These are the structural synthesis rules without their program terms. They derive
+exactly what intuitionistic logic derives (`derives_iff_entails` in
+`SSP/Logic/Rules.lean`).
 
 ## References
 
 * [MintsTyugu1982Justification]: `papers/pdf/mints-tyugu-1982-justification.pdf`
-* [MintsTyugu1982Completeness]: `papers/pdf/mints-tyugu-1982-completeness-ru.pdf`
 * [MatskinTyugu2001]: `papers/pdf/matskin-tyugu-2001-strategies.pdf`
 * [Grigorenko2010]: `papers/pdf/grigorenko-2010-thesis.pdf`
 -/

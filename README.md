@@ -23,6 +23,8 @@ For every specification, set of given attributes and goals:
 | `solve_complete` | The search finds a plan whenever the goals are derivable. It always ends and has no depth or repetition limit. |
 | `derivable_iff_accepted` | Recomputing (below) does not make any problem unsolvable. |
 | `Refutes.not_derives`, `exists_refutes` | A goal that cannot be computed has a certificate, and a certificate is always right. |
+| `derives_iff_entails` | The rules derive exactly what intuitionistic logic derives from the specification. |
+| `entails_iff_derives` | Any question of intuitionistic propositional logic can be written as a specification, so the search decides this logic. |
 
 `accepts_correct` and `accepts_agree` are about specifications that have a
 *model* (`IsModel` in `SSP/Meta/Meaning.lean`): valuations that satisfy the
@@ -51,6 +53,7 @@ compute the wrong value ([CoCoViLa#144](https://github.com/CoCoViLa/CoCoViLa/iss
 - `SSP/Core/`: specifications, derivability, plan checker, evaluator
 - `SSP/Search.lean`: the search
 - `SSP/Meta/`: the proofs
+- `SSP/Logic/`: the relation to intuitionistic propositional logic
 - `SSPTest/`: examples, plans that must be rejected, and the axioms used
 - `docs/design.md`: why it is defined this way
 - `papers/`: what this is based on

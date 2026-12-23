@@ -277,7 +277,7 @@ theorem encode_complete {U Γ : List (Formula V)} (hU : PartsClosed U) (hΓ : Γ
   apply Classical.byContradiction
   intro hn
   obtain ⟨T, hT, hsub, hAT⟩ := exists_theory hU hΓ hA hn
-  exact hAT ((forces_iff_mem hU hA ⟨T, hT⟩).1 (h.sound _ ⟨T, hT⟩ fun B hB =>
+  exact hAT ((forces_iff_mem hU hA ⟨T, hT⟩).1 (h.sound (theories U) ⟨T, hT⟩ fun B hB =>
     (forces_iff_mem hU (hΓ hB) ⟨T, hT⟩).2 (hsub hB)))
 
 theorem self_mem_subformulas (A : Formula V) : A ∈ A.subformulas := by
