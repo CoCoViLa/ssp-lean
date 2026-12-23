@@ -73,7 +73,7 @@ def Formula.vars (vs : List V) : Formula V := .all (vs.map .var)
 theorem entails_all {Γ : List (Formula V)} {L : List (Formula V)} :
     Entails Γ (.all L) ↔ ∀ A ∈ L, Entails Γ A := by
   induction L with
-  | nil => exact ⟨fun _ _ h => by cases h, fun _ => .topI⟩
+  | nil => exact ⟨fun _ _ h => (nomatch h), fun _ => .topI⟩
   | cons A L ih =>
     constructor
     · intro h B hB
@@ -149,7 +149,7 @@ theorem Entails.sound {Γ : List (Formula V)} {A : Formula V} (h : Entails Γ A)
 theorem forces_all {K : Kripke V} {w : K.World} {L : List (Formula V)} :
     K.Forces w (.all L) ↔ ∀ A ∈ L, K.Forces w A := by
   induction L with
-  | nil => exact ⟨fun _ _ h => by cases h, fun _ => trivial⟩
+  | nil => exact ⟨fun _ _ h => (nomatch h), fun _ => trivial⟩
   | cons A L ih =>
     constructor
     · intro h B hB
