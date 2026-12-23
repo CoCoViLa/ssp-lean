@@ -34,3 +34,9 @@ compiled code. The build fails if this changes.
 /-- info: 'SSP.exists_refutes' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in #print axioms SSP.exists_refutes
 
+
+/-- info: 'SSP.derives_iff_entails' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms SSP.derives_iff_entails
+
+/-- info: 'SSP.entails_iff_derives' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms SSP.entails_iff_derives

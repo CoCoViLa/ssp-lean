@@ -8,3 +8,6 @@ import SSP.Meta.Progress
 import SSP.Meta.Meaning
 import SSP.Meta.SearchComplete
 import SSP.Meta.Countermodel
+import SSP.Logic.Natural
+import SSP.Logic.Rules
+import SSP.Logic.Encode
