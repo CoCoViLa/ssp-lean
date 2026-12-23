@@ -151,58 +151,54 @@ theorem same_init : ∀ G : List Nat, Same (init G) (SSP.Ctx.init G)
     · have : v ≠ g := fun h => hv h.symm
       simpa [SSP.Ctx.init, hv, this] using ih
 
-theorem Same.extend {F : Ctx} {C : SSP.Ctx Nat} (h : Same F C) {T : Nat} {D : List Nat}
-    (hT : SameSet T D) : ∀ outs : List Nat, Same (extend F T outs) (C.extend outs D)
-  | [] => fun v => by
-    have := h v
-    unfold Fast.extend SSP.Ctx.extend
-    cases hC : C v <;> simp_all
-  | o :: outs => fun v => by
-    have ih := h.extend hT outs v
-    unfold Fast.extend
-    rw [Std.HashMap.getElem?_insertIfNew]
-    unfold SSP.Ctx.extend at ih ⊢
+/-- `extend` keeps the entries of `F` and adds one for each new output, as
+`SSP.Ctx.extend` does. -/
+theorem getElem?_extend (F : Ctx) (T : Nat) : ∀ (outs : List Nat) (v : Nat),
+    (extend F T outs)[v]? =
+      match F[v]? with
+      | some m => some m
+      | none => if v ∈ outs then some (1 <<< v ||| T) else none
+  | [], v => by cases hF : F[v]? <;> simp [extend, hF]
+  | o :: outs, v => by
+    have ih := getElem?_extend F T outs
+    rw [extend, Std.HashMap.getElem?_insertIfNew, ih v]
     by_cases hv : o = v
     · subst hv
-      by_cases hm : o ∈ Fast.extend F T outs
-      · have hn : ((Fast.extend F T outs)[o]?).isSome = true := by
-          rwa [Std.HashMap.isSome_getElem?_iff_mem]
-        cases hC : C o with
-        | some E => simpa [hm, hC] using ih
-        | none =>
-          rw [hC] at ih
-          by_cases ho : o ∈ outs
-          · simpa [hm, ho] using ih
-          · obtain ⟨m, hs⟩ := Option.isSome_iff_exists.1 hn
-            simp [ho, hs, SameEntry] at ih
-      · have hn : (Fast.extend F T outs)[o]? = none := Std.HashMap.getElem?_eq_none hm
-        rw [hn] at ih
-        cases hC : C o with
-        | some E => simp [hC, SameEntry] at ih
-        | none => simpa [hm, SameEntry] using (sameSet_single o).append hT
+      cases hF : F[o]? <;> by_cases ho : o ∈ outs <;>
+        simp [Std.HashMap.mem_iff_isSome_getElem?, ih o, hF, ho]
     · have : v ≠ o := fun h => hv h.symm
-      simpa [hv, this] using ih
+      cases hF : F[v]? <;> simp [hv, this]
 
-theorem Same.capture {F : Ctx} {C : SSP.Ctx Nat} (h : Same F C) :
-    ∀ K : List Nat, Same (capture F K) fun v => if v ∈ K then C v else none
-  | [] => fun v => by simp [Fast.capture, SameEntry]
-  | k :: K => fun v => by
-    have ih := h.capture K v
-    have hk := h k
-    unfold Fast.capture
+theorem Same.extend {F : Ctx} {C : SSP.Ctx Nat} (h : Same F C) {T : Nat} {D : List Nat}
+    (hT : SameSet T D) : ∀ outs : List Nat, Same (extend F T outs) (C.extend outs D) :=
+  fun outs v => by
+    have := h v
+    rw [getElem?_extend]
+    unfold SSP.Ctx.extend
+    cases hF : F[v]? <;> cases hC : C v <;> simp_all [SameEntry]
+    by_cases ho : v ∈ outs
+    · simpa [ho, SameEntry] using (sameSet_single v).append hT
+    · simp [ho]
+
+/-- `capture` keeps the entries of the attributes `K`. -/
+theorem getElem?_capture (F : Ctx) : ∀ (K : List Nat) (v : Nat),
+    (capture F K)[v]? = if v ∈ K then F[v]? else none
+  | [], v => by simp [capture]
+  | k :: K, v => by
+    have ih := getElem?_capture F K v
+    unfold capture
     by_cases hv : k = v
     · subst hv
-      cases hF : F[k]? with
-      | some m => simpa [hF] using hk
-      | none =>
-        rw [hF] at hk
-        cases hC : C k with
-        | some D => simp [hC, SameEntry] at hk
-        | none => simpa [hC] using ih
+      cases hF : F[k]? <;> simp [hF, ih]
     · have : v ≠ k := fun h => hv h.symm
-      cases hF : F[k]? with
-      | some m => simpa [Std.HashMap.getElem?_insert, hv, this] using ih
-      | none => simpa [this] using ih
+      cases hF : F[k]? <;> simp [Std.HashMap.getElem?_insert, hv, this, ih]
+
+theorem Same.capture {F : Ctx} {C : SSP.Ctx Nat} (h : Same F C) :
+    ∀ K : List Nat, Same (capture F K) fun v => if v ∈ K then C v else none :=
+  fun K v => by
+    by_cases hv : v ∈ K
+    · simpa [getElem?_capture, hv] using h v
+    · simp [getElem?_capture, hv, SameEntry]
 
 theorem Same.enter {F : Ctx} {C : SSP.Ctx Nat} (h : Same F C) (K : List Nat) :
     ∀ X : List Nat, Same (enter F K X) (C.enter X K)
