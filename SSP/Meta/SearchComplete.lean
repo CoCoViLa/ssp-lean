@@ -52,9 +52,8 @@ theorem missing_lt {U Γ Δ : List V} (h : Γ ⊆ Δ) {x : V} (hU : x ∈ U) (h�
 
 omit [DecidableEq V] in
 theorem exists_not_mem {X G : List V} (h : ¬ X ⊆ G) : ∃ x ∈ X, x ∉ G := by
-  apply Classical.byContradiction
-  intro hn
-  exact h fun x hx => Classical.byContradiction fun hg => hn ⟨x, hx, hg⟩
+  change ¬ (∀ ⦃x⦄, x ∈ X → x ∈ G) at h
+  simpa using h
 
 omit [DecidableEq V] in
 theorem mem_atoms_outs {S : Spec V} {r : Rel V} (hr : r ∈ S) {x : V} (hx : x ∈ r.outs) :

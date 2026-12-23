@@ -75,17 +75,10 @@ theorem lookup_zip_map {X : List V} {τ : V → α} {v : V} (hv : v ∈ X) :
 
 theorem lookup_zip_none {X : List V} {as : List α} {v : V} (hv : v ∉ X) :
     (X.zip as).lookup v = none := by
-  induction X generalizing as with
-  | nil => simp
-  | cons x X ih =>
-    cases as with
-    | nil => simp
-    | cons a as =>
-      rw [List.zip_cons_cons, List.lookup_cons]
-      have hx : v ≠ x := fun h => hv (h ▸ List.mem_cons_self)
-      have : (v == x) = false := by simpa using hx
-      rw [this]
-      exact ih fun h => hv (List.mem_cons_of_mem _ h)
+  apply List.lookup_eq_none_iff.mpr
+  intro p hp
+  have hx : v ≠ p.1 := fun e => hv (e.symm ▸ (List.of_mem_zip hp).1)
+  simpa using hx
 
 omit [DecidableEq V] in
 theorem read_eq_map {σ : Store V α} {τ : V → α} : ∀ {vs : List V},
@@ -134,8 +127,8 @@ theorem Agrees.fixes_all {M : Family V α} {G : List V} {τ : V → α} {C : Ctx
       · exact hLG hx
     · intro w hw
       rcases List.mem_cons.1 hw with rfl | hw
-      · exact ⟨L', fun _ hx => List.mem_append.2 (.inl hx), by simpa [Ctx.deps, hD] using hLD', hL'⟩
-      · exact (hL w hw).mono fun _ hx => List.mem_append.2 (.inr hx)
+      · exact ⟨L', List.subset_append_left _ _, by simpa [Ctx.deps, hD] using hLD', hL'⟩
+      · exact (hL w hw).mono (List.subset_append_right _ _)
 
 /-- Entering a body: the captured values stay right for every valuation `τ''`
 of the body that agrees with `τ` on the attributes that fix them. -/

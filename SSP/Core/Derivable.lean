@@ -57,6 +57,6 @@ theorem Derives.cut {S : Spec V} {Γ Δ : List V} {v : V}
     intro d hd
     rcases List.mem_append.1 hd with h | h
     · exact .given (List.mem_append.2 (.inl h))
-    · exact (hΔ d h).weaken (fun _ hx => List.mem_append.2 (.inr hx))
+    · exact (hΔ d h).weaken (List.subset_append_right _ _)
 
 end SSP

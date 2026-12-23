@@ -94,7 +94,7 @@ theorem checkBodies_derives {S : Spec V} : ∀ (bs : Bodies V) {ss : List (Subta
     · refine check_derives p hp (fun v hv => ?_) y (ho y hy)
       rcases Ctx.knows_enter hv with hv | hv
       · exact .given (List.mem_append.2 (.inl hv))
-      · exact (hC v hv).weaken (fun _ hx => List.mem_append.2 (.inr hx))
+      · exact (hC v hv).weaken (List.subset_append_right _ _)
     · exact checkBodies_derives bs hbs hC s' hs' y hy
 end
 
