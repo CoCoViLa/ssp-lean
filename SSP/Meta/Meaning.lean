@@ -75,17 +75,10 @@ theorem lookup_zip_map {X : List V} {τ : V → α} {v : V} (hv : v ∈ X) :
 
 theorem lookup_zip_none {X : List V} {as : List α} {v : V} (hv : v ∉ X) :
     (X.zip as).lookup v = none := by
-  induction X generalizing as with
-  | nil => simp
-  | cons x X ih =>
-    cases as with
-    | nil => simp
-    | cons a as =>
-      rw [List.zip_cons_cons, List.lookup_cons]
-      have hx : v ≠ x := fun h => hv (h ▸ List.mem_cons_self)
-      have : (v == x) = false := by simpa using hx
-      rw [this]
-      exact ih fun h => hv (List.mem_cons_of_mem _ h)
+  apply List.lookup_eq_none_iff.mpr
+  intro p hp
+  have hx : v ≠ p.1 := fun e => hv (e.symm ▸ (List.of_mem_zip hp).1)
+  simpa using hx
 
 omit [DecidableEq V] in
 theorem read_eq_map {σ : Store V α} {τ : V → α} : ∀ {vs : List V},
@@ -134,8 +127,8 @@ theorem Agrees.fixes_all {M : Family V α} {G : List V} {τ : V → α} {C : Ctx
       · exact hLG hx
     · intro w hw
       rcases List.mem_cons.1 hw with rfl | hw
-      · exact ⟨L', fun _ hx => List.mem_append.2 (.inl hx), by simpa [Ctx.deps, hD] using hLD', hL'⟩
-      · exact (hL w hw).mono fun _ hx => List.mem_append.2 (.inr hx)
+      · exact ⟨L', List.subset_append_left _ _, by simpa [Ctx.deps, hD] using hLD', hL'⟩
+      · exact (hL w hw).mono (List.subset_append_right _ _)
 
 /-- Entering a body: the captured values stay right for every valuation `τ''`
 of the body that agrees with `τ` on the attributes that fix them. -/
@@ -181,6 +174,39 @@ theorem Agrees.enter {M : Family V α} {G G' : List V} {τ τ' : V → α} {C : 
       by_cases hvK : v ∈ K
       · rw [ite_eq_left hvK] at hv ⊢; exact h.unknown v hv
       · rw [ite_eq_right hvK]
+
+/-- A step: the new attributes `outs` get the values of `τ`, which the given
+attributes `L` fix. -/
+theorem Agrees.assign {M : Family V α} {G : List V} {τ : V → α} {C : Ctx V} {σ : Store V α}
+    (h : Agrees M G τ C σ) {outs T L : List V} (hLT : L ⊆ T) (hLG : L ⊆ G)
+    (hL : ∀ v ∈ outs, Fixes M τ L v) :
+    Agrees M G τ (C.extend outs T) (σ.assign outs (outs.map τ)) where
+  known v D hD := by
+    unfold Ctx.extend at hD
+    unfold Store.assign
+    cases hv : C v with
+    | some D' =>
+      rw [hv] at hD; cases hD
+      obtain ⟨h1, h2⟩ := h.known v _ hv
+      exact ⟨by rw [h1], h2⟩
+    | none =>
+      rw [hv] at hD
+      rw [h.unknown v hv]
+      by_cases ho : v ∈ outs
+      · rw [ite_eq_left ho] at hD; cases hD
+        exact ⟨lookup_zip_map ho, L, fun x hx => List.mem_cons_of_mem _ (hLT hx), hLG, hL v ho⟩
+      · rw [ite_eq_right ho] at hD; cases hD
+  unknown v hv := by
+    unfold Ctx.extend at hv
+    unfold Store.assign
+    cases hv' : C v with
+    | some D' => rw [hv'] at hv; cases hv
+    | none =>
+      rw [hv'] at hv
+      rw [h.unknown v hv']
+      by_cases ho : v ∈ outs
+      · rw [ite_eq_left ho] at hv; cases hv
+      · exact lookup_zip_none ho
 
 theorem captured_known {S : Spec V} : ∀ (bs : Bodies V) {ss : List (Subtask V)} {C : Ctx V},
     checkBodies S bs ss C = true → ∀ v ∈ captured bs ss, C.knows v = true
@@ -228,36 +254,9 @@ theorem eval_agrees {S : Spec V} {I : Interp V α} {M : Family V α} (hS : IsMod
       exact hS G' τ' hM' r hr _ (evalBodies_realizes hS bs hb hC' hLG' hLτ'
         fun v hv => hL v (List.mem_append.2 (.inr hv)))
     have hres := hF G τ hM hLG fun _ _ => rfl
-    refine ⟨σ'.assign r.outs (r.outs.map τ), by rw [eval]; simp [hσ', hread, hres], ?_, ?_⟩
-    · intro v D hD
-      unfold Ctx.extend at hD
-      unfold Store.assign
-      cases hv : C' v with
-      | some D' =>
-        rw [hv] at hD; cases hD
-        obtain ⟨h1, h2⟩ := hC'.known v _ hv
-        exact ⟨by rw [h1], h2⟩
-      | none =>
-        rw [hv] at hD
-        rw [hC'.unknown v hv]
-        by_cases ho : v ∈ r.outs
-        · rw [ite_eq_left ho] at hD; cases hD
-          refine ⟨lookup_zip_map ho, L, fun x hx => List.mem_cons_of_mem _ (hLD hx), hLG, ?_⟩
-          intro G' τ' hM' hLG' hLτ'
-          have := (hF G' τ' hM' hLG' hLτ').symm.trans hres
-          exact List.map_inj_left.1 (Option.some.inj this) v ho
-        · rw [ite_eq_right ho] at hD; cases hD
-    · intro v hv
-      unfold Ctx.extend at hv
-      unfold Store.assign
-      cases hv' : C' v with
-      | some D' => rw [hv'] at hv; cases hv
-      | none =>
-        rw [hv'] at hv
-        rw [hC'.unknown v hv']
-        by_cases ho : v ∈ r.outs
-        · rw [ite_eq_left ho] at hv; cases hv
-        · exact lookup_zip_none ho
+    refine ⟨σ'.assign r.outs (r.outs.map τ), by rw [eval]; simp [hσ', hread, hres],
+      hC'.assign hLD hLG fun v ho G' τ' hM' hLG' hLτ' => ?_⟩
+    exact List.map_inj_left.1 (Option.some.inj ((hF G' τ' hM' hLG' hLτ').symm.trans hres)) v ho
 
 theorem evalBodies_realizes {S : Spec V} {I : Interp V α} {M : Family V α} (hS : IsModel I S M) :
     ∀ (bs : Bodies V) {ss : List (Subtask V)} {C : Ctx V} {G G' L : List V} {τ τ' : V → α}
