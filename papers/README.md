@@ -1,8 +1,7 @@
 # Papers
 
-The PDFs are in `papers/pdf/`, named author-year-topic. Most of them may be read freely but not
-redistributed, so check the licences before making this repository public: a PDF
-stays in the git history after it is deleted.
+The PDFs are in `papers/pdf/`, named author-year-topic. Their copyright stays with
+the authors and publishers; the licence of this repository does not cover them.
 Bibliography: [`references.bib`](references.bib).
 
 Comments in the Lean code cite by key, such as `[Grigorenko2010, Def. 4.8]`. The
