@@ -46,6 +46,7 @@ def Interp.Total (I : Interp V α) : Prop :=
 /-- Every attribute the checker knows has a value. -/
 def Covers (C : Ctx V) (σ : Store V α) : Prop := ∀ v, C.knows v = true → (σ v).isSome = true
 
+omit [DecidableEq V] in
 theorem read_total {σ : Store V α} : ∀ {vs : List V}, (∀ v ∈ vs, (σ v).isSome = true) →
     ∃ as, σ.read vs = some as ∧ as.length = vs.length
   | [], _ => ⟨[], rfl, rfl⟩

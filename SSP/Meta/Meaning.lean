@@ -47,6 +47,7 @@ structure Agrees (M : Family V α) (G : List V) (τ : V → α) (C : Ctx V) (σ 
     σ v = some (τ v) ∧ ∃ L, L ⊆ D ∧ L ⊆ G ∧ Fixes M τ L v
   unknown : ∀ v, C v = none → σ v = none
 
+omit [DecidableEq V] in
 theorem Fixes.mono {M : Family V α} {τ : V → α} {L L' : List V} {v : V}
     (h : Fixes M τ L v) (hs : L ⊆ L') : Fixes M τ L' v :=
   fun G' τ' hM hL hτ => h G' τ' hM (fun _ hx => hL (hs hx)) (fun l hl => hτ l (hs hl))
@@ -77,6 +78,7 @@ theorem lookup_zip_none {X : List V} {as : List α} {v : V} (hv : v ∉ X) :
       rw [this]
       exact ih fun h => hv (List.mem_cons_of_mem _ h)
 
+omit [DecidableEq V] in
 theorem read_eq_map {σ : Store V α} {τ : V → α} : ∀ {vs : List V},
     (∀ v ∈ vs, σ v = some (τ v)) → σ.read vs = some (vs.map τ)
   | [], _ => rfl
@@ -93,6 +95,7 @@ theorem FixedIn.fixes {M : Family V α} {τ : V → α} {C : Ctx V} {L : List V}
   obtain ⟨L', hs, _, h⟩ := h
   exact h.mono hs
 
+omit [DecidableEq V] in
 theorem FixedIn.mono {M : Family V α} {τ : V → α} {C : Ctx V} {L L' : List V} {v : V}
     (h : FixedIn M τ C L v) (hs : L ⊆ L') : FixedIn M τ C L' v := by
   obtain ⟨L₀, h₁, h₂, h₃⟩ := h
@@ -135,14 +138,14 @@ theorem Agrees.enter {M : Family V α} {G G' : List V} {τ τ' : V → α} {C : 
     unfold Ctx.enter at hD
     unfold Store.enter
     by_cases hX : v ∈ X
-    · rw [if_pos hX] at hD ⊢
+    · rw [ite_eq_left hX] at hD ⊢
       cases hD
       exact ⟨lookup_zip_map hX, [v], List.Subset.refl _,
         fun x hx => List.mem_append.2 (.inl (List.mem_singleton.1 hx ▸ hX)),
         fun _ _ _ _ hl => hl v List.mem_cons_self⟩
-    · rw [if_neg hX] at hD ⊢
+    · rw [ite_eq_right hX] at hD ⊢
       by_cases hv : v ∈ K
-      · rw [if_pos hv] at hD ⊢
+      · rw [ite_eq_left hv] at hD ⊢
         obtain ⟨L, hLL, hLD, hfix⟩ := hL v hv hX
         have hLD : L ⊆ D := by simpa [Ctx.deps, hD] using hLD
         have hclean := (hK v hv).resolve_left hX
@@ -157,16 +160,16 @@ theorem Agrees.enter {M : Family V α} {G G' : List V} {τ τ' : V → α} {C : 
         intro G'' τ'' hM'' hL'' hτ''
         rw [hval]
         exact hfix G'' τ'' hM'' hL'' fun l hl => (hτ'' l hl).trans (hLτ l hl)
-      · rw [if_neg hv] at hD; cases hD
+      · rw [ite_eq_right hv] at hD; cases hD
   unknown v hv := by
     unfold Ctx.enter at hv
     unfold Store.enter
     by_cases hX : v ∈ X
-    · rw [if_pos hX] at hv; cases hv
-    · rw [if_neg hX] at hv ⊢
+    · rw [ite_eq_left hX] at hv; cases hv
+    · rw [ite_eq_right hX] at hv ⊢
       by_cases hvK : v ∈ K
-      · rw [if_pos hvK] at hv ⊢; exact h.unknown v hv
-      · rw [if_neg hvK]
+      · rw [ite_eq_left hvK] at hv ⊢; exact h.unknown v hv
+      · rw [ite_eq_right hvK]
 
 theorem captured_known {S : Spec V} : ∀ (bs : Bodies V) {ss : List (Subtask V)} {C : Ctx V},
     checkBodies S bs ss C = true → ∀ v ∈ captured bs ss, C.knows v = true
@@ -227,12 +230,12 @@ theorem eval_agrees {S : Spec V} {I : Interp V α} {M : Family V α} (hS : IsMod
         rw [hv] at hD
         rw [hC'.unknown v hv]
         by_cases ho : v ∈ r.outs
-        · rw [if_pos ho] at hD; cases hD
+        · rw [ite_eq_left ho] at hD; cases hD
           refine ⟨lookup_zip_map ho, L, fun x hx => List.mem_cons_of_mem _ (hLD hx), hLG, ?_⟩
           intro G' τ' hM' hLG' hLτ'
           have := (hF G' τ' hM' hLG' hLτ').symm.trans hres
           exact List.map_inj_left.1 (Option.some.inj this) v ho
-        · rw [if_neg ho] at hD; cases hD
+        · rw [ite_eq_right ho] at hD; cases hD
     · intro v hv
       unfold Ctx.extend at hv
       unfold Store.assign
@@ -242,7 +245,7 @@ theorem eval_agrees {S : Spec V} {I : Interp V α} {M : Family V α} (hS : IsMod
         rw [hv'] at hv
         rw [hC'.unknown v hv']
         by_cases ho : v ∈ r.outs
-        · rw [if_pos ho] at hv; cases hv
+        · rw [ite_eq_left ho] at hv; cases hv
         · exact lookup_zip_none ho
 
 theorem evalBodies_realizes {S : Spec V} {I : Interp V α} {M : Family V α} (hS : IsModel I S M) :
@@ -277,7 +280,7 @@ theorem Agrees.init {M : Family V α} (G : List V) (τ : V → α) :
     split at hD
     · rename_i hv
       cases hD
-      exact ⟨by rw [if_pos hv], [v], List.Subset.refl _, fun x hx => List.mem_singleton.1 hx ▸ hv,
+      exact ⟨by rw [ite_eq_left hv], [v], List.Subset.refl _, fun x hx => List.mem_singleton.1 hx ▸ hv,
         fun _ _ _ _ hl => hl v List.mem_cons_self⟩
     · cases hD
   unknown v hv := by

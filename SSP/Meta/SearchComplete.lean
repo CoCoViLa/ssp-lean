@@ -40,14 +40,17 @@ theorem missing_lt {U Γ Δ : List V} (h : Γ ⊆ Δ) {x : V} (hU : x ∈ U) (h�
       · simp [h1, h h1, this]
       · by_cases h2 : u ∈ Δ <;> simp [h1, h2] <;> omega
 
+omit [DecidableEq V] in
 theorem exists_not_mem {X G : List V} (h : ¬ X ⊆ G) : ∃ x ∈ X, x ∉ G := by
   apply Classical.byContradiction
   intro hn
   exact h fun x hx => Classical.byContradiction fun hg => hn ⟨x, hx, hg⟩
 
+omit [DecidableEq V] in
 theorem mem_atoms_outs {S : Spec V} {r : Rel V} (hr : r ∈ S) {x : V} (hx : x ∈ r.outs) :
     x ∈ S.atoms := List.mem_flatMap.2 ⟨r, hr, List.mem_append.2 (.inl hx)⟩
 
+omit [DecidableEq V] in
 theorem mem_atoms_ins {S : Spec V} {r : Rel V} (hr : r ∈ S) {s : Subtask V} (hs : s ∈ r.subs)
     {x : V} (hx : x ∈ s.ins) : x ∈ S.atoms :=
   List.mem_flatMap.2 ⟨r, hr, List.mem_append.2 (.inr (List.mem_flatMap.2 ⟨s, hs, hx⟩))⟩
@@ -92,7 +95,7 @@ theorem bodiesFor_isSome {sub : List V → Found V} {G : List V} {st : Found V} 
   | [], _ => ⟨_, rfl⟩
   | s :: ss, h => by
     obtain ⟨bs, hbs⟩ := bodiesFor_isSome (ss := ss) fun s hs => h s (List.mem_cons_of_mem _ hs)
-    exact ⟨_, by rw [bodiesFor, if_pos (h s List.mem_cons_self), hbs]⟩
+    exact ⟨_, by rw [bodiesFor, ite_eq_left (h s List.mem_cons_self), hbs]⟩
 
 /-! ## Soundness: the checker accepts what the search returns -/
 
@@ -170,7 +173,7 @@ theorem loop_good {S : Spec V} {sub : List V → Found V} {G : List V}
       refine ⟨_, by
         rw [check, h1]
         simp only []
-        rw [if_pos ⟨hr, List.all_eq_true.2 fun a ha => (h2 a).2 (hi ha),
+        rw [ite_eq_left ⟨hr, List.all_eq_true.2 fun a ha => (h2 a).2 (hi ha),
           bodiesFor_checks hsub h h3 hbs⟩], fun v => ?_, fun g hg => ?_⟩
       · rw [Ctx.knows_extend, h2, List.mem_append]; exact Or.comm
       · simp [Ctx.extend, h3 g hg]
@@ -218,7 +221,7 @@ theorem loop_done {S : Spec V} {sub : List V → Found V} {G : List V} :
       omega
 
 theorem searchN_complete {S : Spec V} : ∀ (n : Nat) {G : List V}, missing S.atoms G < n →
-    ∀ {Γ : List V} {g : V}, Derives S Γ g → Γ ⊆ G → g ∈ (searchN S n G).known
+    ∀ (Γ : List V) (g : V), Derives S Γ g → Γ ⊆ G → g ∈ (searchN S n G).known
   | 0, _, h => by omega
   | n + 1, G, h => by
     intro Γ g hd
@@ -233,7 +236,7 @@ theorem searchN_complete {S : Spec V} : ∀ (n : Nat) {G : List V}, missing S.at
       intro hbk
       have hap := next_none hdone r hr
       unfold applicable at hap
-      rw [if_neg (fun hsub => hbk (hsub hb)), if_pos (fun a ha => ihi a ha hs)] at hap
+      rw [ite_eq_right (fun hsub => hbk (hsub hb)), ite_eq_left (fun a ha => ihi a ha hs)] at hap
       obtain ⟨bs, hbs⟩ := bodiesFor_isSome (sub := searchN S n) (G := G)
         (st := searchN S (n + 1) G) (ss := r.subs) (fun s hsr y hy => by
           unfold bodyFor
@@ -244,7 +247,7 @@ theorem searchN_complete {S : Spec V} : ∀ (n : Nat) {G : List V}, missing S.at
             obtain ⟨x, hx, hxG⟩ := exists_not_mem hX
             have := missing_lt (List.subset_append_right s.ins G) (mem_atoms_ins hr hsr hx)
               (List.mem_append.2 (.inl hx)) hxG
-            refine searchN_complete n (by omega) (hsubs s hsr y hy) fun x hx => ?_
+            refine searchN_complete n (by omega) _ _ (hsubs s hsr y hy) fun x hx => ?_
             exact (List.mem_append.1 hx).elim (fun h => List.mem_append.2 (.inl h))
               (fun h => List.mem_append.2 (.inr (hs h))))
       rw [hbs] at hap
@@ -258,7 +261,7 @@ theorem mem_search {S : Spec V} {G : List V} {g : V} :
     obtain ⟨C, h1, h2, _⟩ := searchN_good S (S.atoms.length + 1) G
     exact check_derives _ h1 (fun v hv => .given (Ctx.knows_init.1 hv)) g ((h2 g).2 h)
   · intro h
-    exact searchN_complete _ (Nat.lt_succ_of_le (missing_le_length _ _)) h (List.Subset.refl _)
+    exact searchN_complete _ (Nat.lt_succ_of_le (missing_le_length _ _)) _ _ h (List.Subset.refl _)
 
 /-- Derivability is decidable, by running the search. -/
 instance (S : Spec V) (G : List V) (g : V) : Decidable (Derives S G g) :=
@@ -278,7 +281,7 @@ theorem solve_accepts {S : Spec V} {G goals : List V} {p : Plan V}
 /-- **The search finds a plan whenever the goals are derivable.** -/
 theorem solve_complete {S : Spec V} {G goals : List V} (h : ∀ g ∈ goals, Derives S G g) :
     ∃ p, solve S G goals = some p :=
-  ⟨_, by unfold solve; exact if_pos fun g hg => mem_search.2 (h g hg)⟩
+  ⟨_, by unfold solve; exact ite_eq_left fun g hg => mem_search.2 (h g hg)⟩
 
 /-- **Recomputing loses nothing.** Goals are derivable exactly if there is an
 accepted plan for them, although bodies may capture only values that do not

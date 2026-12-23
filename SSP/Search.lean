@@ -24,7 +24,7 @@ def Spec.atoms (S : Spec V) : List V :=
   S.flatMap fun r => r.outs ++ r.subs.flatMap (·.ins)
 
 /-- The attributes of `U` that are not in `Γ`. -/
-def missing (U Γ : List V) : Nat := (U.filter (· ∉ Γ)).length
+def missing (U Γ : List V) : Nat := (U.filter fun u => !decide (u ∈ Γ)).length
 
 /-- What the search has computed, and how. -/
 structure Found (V : Type) where
