@@ -11,3 +11,4 @@ import SSP.Meta.Countermodel
 import SSP.Logic.Natural
 import SSP.Logic.Rules
 import SSP.Logic.Encode
+import SSP.Fast

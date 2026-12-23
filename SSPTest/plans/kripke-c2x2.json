@@ -1,0 +1,49 @@
+{"name":"DemoPackages/Kripke/c2x2.syn",
+"problems":[
+{"name":"DemoPackages/Kripke/c2x2.syn",
+"attributes":[
+"c1.cocovilaSpecObjectName",
+"c1.U",
+"c2.cocovilaSpecObjectName",
+"c2.Z",
+"c2.B",
+"c2.Y",
+"c2.V",
+"c2.A",
+"c2.X",
+"c2.U",
+"c1.B",
+"c1.Y",
+"c1.V",
+"c1.A",
+"c1.X",
+"c1.Z"
+],
+"relations":[
+{"method":"this: c1.cocovilaSpecObjectName = \"c1\"","inputs":[],"outputs":[0],"subtasks":[]},
+{"method":"this: c1.U = 1L","inputs":[],"outputs":[1],"subtasks":[]},
+{"method":"this: c2.cocovilaSpecObjectName = \"c2\"","inputs":[],"outputs":[2],"subtasks":[]},
+{"method":"this: c2.Z = 1L","inputs":[],"outputs":[3],"subtasks":[]},
+{"method":"c2: sum","inputs":[],"outputs":[4],"subtasks":[{"inputs":[5,6],"outputs":[7]}]},
+{"method":"c2: sum","inputs":[],"outputs":[8],"subtasks":[{"inputs":[7],"outputs":[4,3,6]}]},
+{"method":"c2: calc","inputs":[8,5,9],"outputs":[7],"subtasks":[]},
+{"method":"c1: sum","inputs":[],"outputs":[10],"subtasks":[{"inputs":[11,12],"outputs":[13]}]},
+{"method":"c1: sum","inputs":[],"outputs":[14],"subtasks":[{"inputs":[13],"outputs":[10,15,12]}]},
+{"method":"c1: calc","inputs":[14,11,1],"outputs":[13],"subtasks":[]},
+{"method":"this: c2.bu = c1.zy, derived from: c1.zy=c2.bu","inputs":[4],"outputs":[15],"subtasks":[]},
+{"method":"this: c2.bu = c1.zy, derived from: c1.zy=c2.bu","inputs":[9],"outputs":[11],"subtasks":[]},
+{"method":"this: c1.zy=c2.bu","inputs":[],"outputs":[],"subtasks":[]},
+{"method":"this: c1.zy = c2.bu, derived from: c1.zy=c2.bu","inputs":[15],"outputs":[4],"subtasks":[]},
+{"method":"this: c1.zy = c2.bu, derived from: c1.zy=c2.bu","inputs":[11],"outputs":[9],"subtasks":[]},
+{"method":"this: c1.zy=c2.bu","inputs":[],"outputs":[],"subtasks":[]}
+],
+"given":[],
+"goals":[0,1,2,3],
+"missed":[10],
+"plan":[
+{"relation":0,"bodies":[]},
+{"relation":1,"bodies":[]},
+{"relation":2,"bodies":[]},
+{"relation":3,"bodies":[]}
+]}
+]}

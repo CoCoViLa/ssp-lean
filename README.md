@@ -23,6 +23,7 @@ For every specification, set of given attributes and goals:
 | `solve_complete` | The search finds a plan whenever the goals are derivable. It always ends and has no depth or repetition limit. |
 | `derivable_iff_accepted` | Recomputing (below) does not make any problem unsolvable. |
 | `Refutes.not_derives`, `exists_refutes` | A goal that cannot be computed has a certificate, and a certificate is always right. |
+| `Fast.accepts_eq` | The fast checker, used for exported plans, gives the same answers. |
 | `derives_iff_entails` | The rules derive exactly what intuitionistic logic derives from the specification. |
 | `entails_iff_derives` | Any question of intuitionistic propositional logic can be written as a specification, so the search decides this logic. |
 
@@ -40,19 +41,46 @@ compute the wrong value ([CoCoViLa#144](https://github.com/CoCoViLa/CoCoViLa/iss
 
 ## What is not covered
 
-- CoCoViLa's Java planner and code generator. The aim is to check its plans, not
-  to prove its code.
+- CoCoViLa's Java planner and code generator. Its plans can be checked (below),
+  its code is not proved.
 - Unfolding of classes, aliases and equations. Attributes are flat names.
-- Independent subtasks, `[Ctx |- x -> y]`.
+- Independent subtasks, `[Ctx |- x -> y]`. In exported plans, each one is checked
+  as a problem of its own.
+- Reading plans from JSON, `SSP/Import.lean`.
 - What the methods do: they are arbitrary functions.
 - Speed. The search is written to be proved, and the problem is
   PSPACE-complete.
+
+## Checking CoCoViLa's plans
+
+`ssp-check` reads plans made by the Java planner and judges them with the proved
+checker. It also tells whether the goals that the planner did not solve can be
+computed at all:
+
+```bash
+./docker/lake build
+.lake/build/bin/ssp-check SSPTest/plans/*.json
+```
+
+The files come from CoCoViLa's `PlanExportTest`:
+
+```bash
+./mvnw test -Dtest=PlanExportTest -Dcocovila.packages=PACKAGES -Dcocovila.plans=OUT
+```
+
+An accepted plan computes the right values if the specification has a model, so
+if no two relations give an attribute different values. A generated program
+overwrites values, while an attribute here keeps its first one. `ssp-check` lists
+the attributes that a plan computes more than once in the same body, as the
+result then depends on the methods.
 
 ## Layout
 
 - `SSP/Core/`: specifications, derivability, plan checker, evaluator
 - `SSP/Search.lean`: the search
 - `SSP/Meta/`: the proofs
+- `SSP/Fast.lean`: a faster checker, proved equal to the one in `Core`
+- `SSP/Import.lean`, `Main.lean`: `ssp-check`, for plans exported from CoCoViLa
 - `SSP/Logic/`: the relation to intuitionistic propositional logic
 - `SSPTest/`: examples, plans that must be rejected, and the axioms used
 - `docs/design.md`: why it is defined this way
