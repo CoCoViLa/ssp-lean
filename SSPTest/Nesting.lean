@@ -6,6 +6,14 @@ import SSP
     [x -> y] -> b {r};  [u -> v], x -> w {s};  b -> v;  w -> y;  u -> y;
 
 `b` can be computed only by using `r` inside `s` inside `r`.
+
+That one relation may be needed several times in a branch is noted in
+[MatskinTyugu2001, §3.5.3, p. 11] and [Grigorenko2010, §6.5.3, p. 77].
+
+## References
+
+* [MatskinTyugu2001]: `papers/pdf/matskin-tyugu-2001-strategies.pdf`
+* [Grigorenko2010]: `papers/pdf/grigorenko-2010-thesis.pdf`
 -/
 
 namespace SSPTest.Nesting

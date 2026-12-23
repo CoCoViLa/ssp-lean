@@ -6,12 +6,29 @@ import SSP.Core.Syntax
 `Derives S Γ v` says that `v` is computable from the attributes `Γ` with the
 relations of `S`. It is the logical reading of a specification: a relation
 `[x -> y], a -> b` is the implication `(x → y) → a → b`.
+
+These are the structural synthesis rules without their program terms. That they
+derive exactly what intuitionistic logic derives is Theorem 2 of
+[MintsTyugu1982Justification, p. 228], Theorem 1 of
+[MintsTyugu1982Completeness, p. 293] and Theorem 3.2 of
+[MatskinTyugu2001, p. 8]. It is not formalized here.
+
+## References
+
+* [MintsTyugu1982Justification]: `papers/pdf/mints-tyugu-1982-justification.pdf`
+* [MintsTyugu1982Completeness]: `papers/pdf/mints-tyugu-1982-completeness-ru.pdf`
+* [MatskinTyugu2001]: `papers/pdf/matskin-tyugu-2001-strategies.pdf`
+* [Grigorenko2010]: `papers/pdf/grigorenko-2010-thesis.pdf`
 -/
 
 namespace SSP
 
 variable {V : Type}
 
+/-- `given` is the logical axiom. `rel` is the rule (→ − −) of
+[MintsTyugu1982Justification, §3.3, p. 223] and [MatskinTyugu2001, Def. 3.1,
+p. 7], or (→ −) if the relation has no subtasks. The premise for a subtask is
+its solvability in the state `Γ` [Grigorenko2010, Def. 4.9]. -/
 inductive Derives (S : Spec V) : List V → V → Prop
   | given {Γ : List V} {v : V} : v ∈ Γ → Derives S Γ v
   | rel {Γ : List V} {r : Rel V} {b : V} :

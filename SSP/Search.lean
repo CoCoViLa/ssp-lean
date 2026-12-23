@@ -13,6 +13,20 @@ The search applies relations until nothing new can be computed. For a subtask
   and the plan so far is used as the body.
 
 Bodies capture only given attributes and recompute everything else.
+
+Applying what can be applied until nothing changes is value propagation
+[Grigorenko2010, Algorithm 4.1, p. 36], and searching for the bodies of subtasks
+is Algorithm 4.2 [p. 41]. The planner described there forbids to repeat a subtask
+in a branch, or needs a limit on the depth [§6.5, p. 77]. The two cases above
+replace both.
+
+Like there, more may be computed than the goals need. Removing such steps
+[§4.6], [MatskinTyugu2001, §3.5.2, p. 11] is not done here.
+
+## References
+
+* [Grigorenko2010]: `papers/pdf/grigorenko-2010-thesis.pdf`
+* [MatskinTyugu2001]: `papers/pdf/matskin-tyugu-2001-strategies.pdf`
 -/
 
 namespace SSP
@@ -45,7 +59,9 @@ def bodiesFor (sub : List V → Found V) (G : List V) (st : Found V) :
       | some bs => some (.cons G (bodyFor sub G st s.ins).plan bs)
     else none
 
-/-- The bodies for `r`, if it can be applied and gives something new. -/
+/-- The bodies for `r`, if it can be applied and gives something new: its inputs
+are known, its subtasks are solvable and some output is not known yet
+[Grigorenko2010, §4.5, p. 40], [MatskinTyugu2001, §3.5.3, p. 11]. -/
 def applicable (sub : List V → Found V) (G : List V) (st : Found V) (r : Rel V) :
     Option (Bodies V) :=
   if r.outs ⊆ st.known then none

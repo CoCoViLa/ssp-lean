@@ -7,6 +7,15 @@ The checker follows a plan and keeps, for each known attribute, the list of
 attributes its value depends on. A subtask body may capture an outer attribute
 only if that attribute does not depend on an input of the subtask: such values
 have to be recomputed in the body.
+
+The structural synthesis rules do not ask for this. In the rule (→ − −), the output
+of a subtask may be computed without some of its inputs [MintsTyugu1982Justification, §3.3,
+p. 223], so a body may use an outer value that was computed from another value
+of the input.
+
+## References
+
+* [MintsTyugu1982Justification]: `papers/pdf/mints-tyugu-1982-justification.pdf`
 -/
 
 namespace SSP

@@ -6,6 +6,19 @@ import SSP.Meta.SearchComplete
 A certificate is a finite Kripke model: a list of worlds, each a set of
 attributes. It shows that a goal cannot be computed, and it can be checked
 without searching.
+
+Kripke models are defined for the whole logic in [Trufas2024, §3.4] and
+[GuoChenBentzen2023, §2.3.1]. Here a world is the set of attributes that hold in
+it, and worlds are ordered by inclusion.
+
+One world is not always enough: from `(X → Y) → X` the rules do not derive `X`,
+although it follows classically [MintsTyugu1982Completeness, Remark 1, p. 294].
+
+## References
+
+* [Trufas2024]: `papers/pdf/trufas-2024-ipl-lean.pdf`
+* [GuoChenBentzen2023]: `papers/pdf/guo-chen-bentzen-2023-ipl-completeness.pdf`
+* [MintsTyugu1982Completeness]: `papers/pdf/mints-tyugu-1982-completeness-ru.pdf`
 -/
 
 namespace SSP

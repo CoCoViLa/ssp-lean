@@ -6,6 +6,17 @@ import SSP.Core.Syntax
 Methods are arbitrary functions. A method gets one function for each subtask
 of its relation, and the values of its inputs. A run fails (`none`) when it
 reads an attribute that has no value or when a method fails.
+
+The papers extract a λ-term from a derivation instead
+[MintsTyugu1982Justification, §4, p. 224–226], [MatskinTyugu2001, Def. 3.4,
+p. 10]. There a method with subtasks is a constant `F` that is applied to the
+terms `λa.b` of its subtasks; here it is applied to the functions of
+`evalBodies`.
+
+## References
+
+* [MintsTyugu1982Justification]: `papers/pdf/mints-tyugu-1982-justification.pdf`
+* [MatskinTyugu2001]: `papers/pdf/matskin-tyugu-2001-strategies.pdf`
 -/
 
 namespace SSP

@@ -13,6 +13,15 @@ the valuations with the subtask's inputs given as well: a function is a right
 realization of `[X -> Y]` if it maps the values of `X` to the values of `Y` in
 every such valuation that agrees on the other given attributes. Nothing is
 asked of it for inputs that no valuation allows.
+
+In [MintsTyugu1982Justification, §4, p. 224] `A(t)` says that `t` is the right
+value of the attribute `a`, and `f` realizes `A → B` if it maps right values to
+right values (formula 6). `IsModel` follows this, but a valuation gives each
+attribute one value, while `A` may hold for several.
+
+## References
+
+* [MintsTyugu1982Justification]: `papers/pdf/mints-tyugu-1982-justification.pdf`
 -/
 
 namespace SSP
