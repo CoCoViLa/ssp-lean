@@ -28,7 +28,7 @@ compiled code. The build fails if this changes.
 /-- info: 'SSP.derivable_iff_accepted' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in #print axioms SSP.derivable_iff_accepted
 
-/-- info: 'SSP.Refutes.not_derives' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+/-- info: 'SSP.Refutes.not_derives' depends on axioms: [propext] -/
 #guard_msgs in #print axioms SSP.Refutes.not_derives
 
 /-- info: 'SSP.exists_refutes' depends on axioms: [propext, Classical.choice, Quot.sound] -/

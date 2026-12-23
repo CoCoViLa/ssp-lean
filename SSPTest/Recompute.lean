@@ -35,8 +35,8 @@ def stale : Plan A := .snoc (.snoc .nil sq .nil) at10 (.cons [y] .nil .nil)
 /-- Computes `y` again in the body. -/
 def recompute : Plan A := .snoc (.snoc .nil sq .nil) at10 (.cons [] (.snoc .nil sq .nil) .nil)
 
-def result (p : Plan A) (given : Nat) : Option Nat :=
-  (eval I p (Store.init [x] fun _ => given)).bind (· r)
+def result (p : Plan A) (x₀ : Nat) : Option Nat :=
+  (eval I p (Store.init [x] fun _ => x₀)).bind (· r)
 
 #guard result stale 3 = some 9
 #guard result recompute 3 = some 100
@@ -66,13 +66,13 @@ theorem isModel : IsModel I S M := by
       simpa [I, at10, hr] using h
 
 /-- The general theorem, used on this case: every accepted plan gives 100. -/
-theorem always_100 (p : Plan A) (h : accepts S [x] [r] p = true) (given : Nat) :
-    result p given = some 100 := by
+theorem always_100 (p : Plan A) (h : accepts S [x] [r] p = true) (x₀ : Nat) :
+    result p x₀ = some 100 := by
   obtain ⟨σ, hσ, hg⟩ := accepts_correct isModel h
-    (τ := fun | x => given | y => given * given | r => 100)
+    (τ := fun | x => x₀ | y => x₀ * x₀ | r => 100)
     ⟨List.Subset.refl _, rfl, rfl⟩
-  have hinit : (Store.init [x] fun _ => given) =
-      Store.init [x] (fun | x => given | y => given * given | r => 100) := by
+  have hinit : (Store.init [x] fun _ => x₀) =
+      Store.init [x] (fun | x => x₀ | y => x₀ * x₀ | r => 100) := by
     funext v; cases v <;> simp [Store.init]
   unfold result
   rw [hinit, hσ]
