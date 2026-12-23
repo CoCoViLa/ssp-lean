@@ -27,28 +27,26 @@ variable {V : Type} [DecidableEq V]
 
 theorem missing_le_length (U Γ : List V) : missing U Γ ≤ U.length := List.length_filter_le _ _
 
+/-- When more is known, what is missing is a part of what was missing before. -/
+theorem missing_filter (U : List V) {Γ Δ : List V} (h : Γ ⊆ Δ) :
+    missing U Δ =
+      ((U.filter fun u => !decide (u ∈ Γ)).filter fun u => !decide (u ∈ Δ)).length := by
+  rw [missing, List.filter_filter]
+  congr 1
+  refine List.filter_congr fun u _ => ?_
+  by_cases hu : u ∈ Γ
+  · simp [hu, h hu]
+  · simp [hu]
+
 theorem missing_mono {U Γ Δ : List V} (h : Γ ⊆ Δ) : missing U Δ ≤ missing U Γ := by
-  unfold missing
-  induction U with
-  | nil => simp
-  | cons u U ih =>
-    by_cases h1 : u ∈ Γ
-    · simp [h1, h h1, ih]
-    · by_cases h2 : u ∈ Δ <;> simp [h1, h2] <;> omega
+  rw [missing_filter U h]
+  exact List.length_filter_le _ _
 
 theorem missing_lt {U Γ Δ : List V} (h : Γ ⊆ Δ) {x : V} (hU : x ∈ U) (hΔ : x ∈ Δ) (hΓ : x ∉ Γ) :
     missing U Δ < missing U Γ := by
-  induction U with
-  | nil => simp at hU
-  | cons u U ih =>
-    have hle := missing_mono (U := U) h
-    unfold missing at *
-    rcases List.mem_cons.1 hU with rfl | hU
-    · simp [hΓ, hΔ]; omega
-    · have := ih hU
-      by_cases h1 : u ∈ Γ
-      · simp [h1, h h1, this]
-      · by_cases h2 : u ∈ Δ <;> simp [h1, h2] <;> omega
+  rw [missing_filter U h]
+  exact List.length_filter_lt_length_iff_exists.2
+    ⟨x, List.mem_filter.2 ⟨hU, by simpa using hΓ⟩, by simpa using hΔ⟩
 
 omit [DecidableEq V] in
 theorem exists_not_mem {X G : List V} (h : ¬ X ⊆ G) : ∃ x ∈ X, x ∉ G := by
@@ -202,6 +200,15 @@ theorem loop_mono {S : Spec V} {sub : List V → Found V} {G : List V} :
     · exact List.Subset.refl _
     · exact fun x hx => loop_mono k _ (List.mem_append.2 (.inr hx))
 
+/-- A step computes an attribute that was missing, so fewer are missing after it. -/
+theorem next_decreases {sub : List V → Found V} {G : List V} {st : Found V} {S : Spec V}
+    {r : Rel V} {bs : Bodies V} (hn : next sub G st S = some (r, bs)) :
+    missing S.atoms (r.outs ++ st.known) < missing S.atoms st.known := by
+  obtain ⟨hr, ho, _⟩ := next_some hn
+  obtain ⟨x, hx, hxk⟩ := exists_not_mem ho
+  exact missing_lt (List.subset_append_right _ _) (mem_atoms_outs hr hx)
+    (List.mem_append.2 (.inl hx)) hxk
+
 /-- With enough steps, the loop ends only when no relation can be applied. -/
 theorem loop_done {S : Spec V} {sub : List V → Found V} {G : List V} :
     ∀ (k : Nat) (st : Found V), missing S.atoms st.known ≤ k →
@@ -211,10 +218,7 @@ theorem loop_done {S : Spec V} {sub : List V → Found V} {G : List V} :
     cases hn : next sub G st S with
     | none => rfl
     | some q =>
-      obtain ⟨hr, ho, _⟩ := next_some (r := q.1) (bs := q.2) hn
-      obtain ⟨x, hx, hxk⟩ := exists_not_mem ho
-      have := missing_lt (List.subset_append_right q.1.outs st.known) (mem_atoms_outs hr hx)
-        (List.mem_append.2 (.inl hx)) hxk
+      have := next_decreases (r := q.1) (bs := q.2) hn
       omega
   | k + 1, st, h => by
     rw [loop]
@@ -222,12 +226,7 @@ theorem loop_done {S : Spec V} {sub : List V → Found V} {G : List V} :
     · assumption
     · rename_i r bs hn
       apply loop_done k
-      obtain ⟨hr, ho, _⟩ := next_some hn
-      obtain ⟨x, hx, hxk⟩ := exists_not_mem ho
-      have := missing_lt (List.subset_append_right r.outs st.known) (mem_atoms_outs hr hx)
-        (List.mem_append.2 (.inl hx)) hxk
-      show missing S.atoms (r.outs ++ st.known) ≤ k
-      omega
+      exact Nat.le_of_lt_succ (Nat.lt_of_lt_of_le (next_decreases hn) h)
 
 theorem searchN_complete {S : Spec V} : ∀ (n : Nat) {G : List V}, missing S.atoms G < n →
     ∀ (Γ : List V) (g : V), Derives S Γ g → Γ ⊆ G → g ∈ (searchN S n G).known
