@@ -46,6 +46,10 @@ compute the wrong value ([CoCoViLa#144](https://github.com/CoCoViLa/CoCoViLa/iss
 - Unfolding of classes, aliases and equations. Attributes are flat names.
 - Independent subtasks, `[Ctx |- x -> y]`. In exported plans, each one is checked
   as a problem of its own.
+- Updating a value, such as `state, x -> state, y`. CoCoViLa's packages use this
+  for the state of a simulation, and the generated program overwrites `state`.
+  Here an attribute keeps its first value, so `accepts_correct` says nothing
+  about the updated one.
 - Reading plans from JSON, `SSP/Import.lean`.
 - What the methods do: they are arbitrary functions.
 - Speed. The search is written to be proved, and the problem is
