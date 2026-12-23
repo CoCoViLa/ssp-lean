@@ -40,3 +40,6 @@ compiled code. The build fails if this changes.
 
 /-- info: 'SSP.entails_iff_derives' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in #print axioms SSP.entails_iff_derives
+
+/-- info: 'SSP.Fast.accepts_eq' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in #print axioms SSP.Fast.accepts_eq

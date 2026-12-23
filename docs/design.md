@@ -33,10 +33,18 @@ adds a given attribute, and there are finitely many. This bounds the nesting.
 **No dependencies.** Only Lean itself, so that a new Lean version is easy to
 follow and the checker stays small.
 
+**Two checkers.** The one in `Core` is written to be proved: its contexts are
+functions, and its dependency lists can grow exponentially. `Fast` uses hash maps
+and bit sets, and `Fast.accepts_eq` proves that both always agree.
+
+**The planner says what a plan does, the checker decides if it is so.** Exported
+plans don't list captures, so a body captures what it reads before computing it.
+In an export, an alias is replaced by its elements, as it has no value of its own
+in a generated program. A component's default that the scheme overrides is left
+out, as otherwise the specification would contradict itself and have no model.
+
 ## Next steps
 
-1. Export specifications and plans from CoCoViLa, and run the checker on the
-   plans for real schemes.
-2. Independent subtasks.
-3. Compare the definitions with the papers in `papers/`, which are the authority
+1. Independent subtasks.
+2. Compare the definitions with the papers in `papers/`, which are the authority
    where they differ, except for recomputing.
