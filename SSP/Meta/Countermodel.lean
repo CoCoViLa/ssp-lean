@@ -29,6 +29,7 @@ instance (S : Spec V) (G : List V) (g : V) (Ws : List (List V)) :
     Decidable (Refutes S G g Ws) := by
   unfold Refutes; infer_instance
 
+omit [DecidableEq V] in
 theorem Derives.holds {S : Spec V} {Ws : List (List V)} (hW : ∀ w ∈ Ws, Closed S Ws w)
     {Γ : List V} {g : V} (h : Derives S Γ g) : ∀ w ∈ Ws, Γ ⊆ w → g ∈ w := by
   induction h with
@@ -50,6 +51,7 @@ def subsets : List V → List (List V)
   | [] => [[]]
   | x :: xs => subsets xs ++ (subsets xs).map (x :: ·)
 
+omit [DecidableEq V] in
 theorem filter_mem_subsets (p : V → Bool) : ∀ U : List V, U.filter p ∈ subsets U
   | [] => by simp [subsets]
   | u :: U => by
