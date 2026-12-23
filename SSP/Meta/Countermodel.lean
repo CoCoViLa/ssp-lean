@@ -40,6 +40,7 @@ theorem Derives.holds {S : Spec V} {Ws : List (List V)} (hW : ∀ w ∈ Ws, Clos
     exact ihs s hsr y hy w' hw' fun x hx =>
       (List.mem_append.1 hx).elim (@hin x) (fun h => hle (hs h))
 
+omit [DecidableEq V] in
 /-- **Certificates are right**: a refuted goal is not derivable. -/
 theorem Refutes.not_derives {S : Spec V} {G : List V} {g : V} {Ws : List (List V)}
     (h : Refutes S G g Ws) : ¬ Derives S G g := by
