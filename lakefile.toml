@@ -1,0 +1,16 @@
+name = "ssp"
+version = "0.1.0"
+description = "Structural Synthesis of Programs (SSP) with subtasks, formalized in Lean 4"
+license = "Apache-2.0"
+defaultTargets = ["SSP"]
+testDriver = "SSPTest"
+
+[leanOptions]
+autoImplicit = false
+relaxedAutoImplicit = false
+
+[[lean_lib]]
+name = "SSP"
+
+[[lean_lib]]
+name = "SSPTest"

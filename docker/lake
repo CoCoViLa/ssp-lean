@@ -1,0 +1,9 @@
+#!/bin/sh
+# Runs lake in the toolchain image, building the image first when needed.
+#   ./docker/lake build        ./docker/lake test        ./docker/lake env lean File.lean
+# Files are written as the calling user; build output stays in .lake/.
+set -eu
+root=$(cd "$(dirname "$0")/.." && pwd)
+image="ssp-lean:$(cat "$root/lean-toolchain" "$root/Dockerfile" | sha256sum | cut -c1-12)"
+docker image inspect "$image" >/dev/null 2>&1 || docker build -t "$image" "$root" >&2
+exec docker run --rm -u "$(id -u):$(id -g)" -e HOME=/tmp -v "$root":/src -w /src "$image" lake "$@"
