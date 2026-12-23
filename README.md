@@ -9,15 +9,11 @@ relation `[x -> y], a -> b {g}` has a *subtask*: `g` also needs a program that
 computes `y` from `x`, and the planner has to build it. This is the method
 behind [CoCoViLa](https://github.com/CoCoViLa/CoCoViLa).
 
-## Status
-
-Nothing is proved on this branch yet. The theorems below are the goal.
-
-## What is to be proved
+## What is proved
 
 For every specification, set of given attributes and goals:
 
-| Planned theorem | Statement |
+| Theorem | Statement |
 |---|---|
 | `accepts_sound` | The goals of a plan that the checker accepts are derivable. |
 | `accepts_runs` | An accepted plan runs to the end and never reads an attribute without a value, if the methods return results. |
@@ -30,7 +26,7 @@ For every specification, set of given attributes and goals:
 
 `accepts_correct` and `accepts_agree` are about specifications that have a
 *model* (`IsModel` in `SSP/Meta/Meaning.lean`): valuations that satisfy the
-relations. The tests will give one for a small example.
+relations. `SSPTest/Recompute.lean` gives one for a small example.
 
 ### Recomputing
 
@@ -50,7 +46,7 @@ compute the wrong value ([CoCoViLa#144](https://github.com/CoCoViLa/CoCoViLa/iss
 - Speed. The search is written to be proved, and the problem is
   PSPACE-complete.
 
-## Planned layout
+## Layout
 
 - `SSP/Core/`: specifications, derivability, plan checker, evaluator
 - `SSP/Search.lean`: the search

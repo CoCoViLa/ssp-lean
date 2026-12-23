@@ -1,1 +1,10 @@
-/-! Structural Synthesis of Programs (SSP) with subtasks. -/
+import SSP.Core.Syntax
+import SSP.Core.Derivable
+import SSP.Core.Checker
+import SSP.Core.Eval
+import SSP.Search
+import SSP.Meta.CheckerSound
+import SSP.Meta.Progress
+import SSP.Meta.Meaning
+import SSP.Meta.SearchComplete
+import SSP.Meta.Countermodel
