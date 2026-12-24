@@ -1,5 +1,5 @@
 import Std.Data.HashMap
-import SSP.Core.Checker
+import SSP.Contexts
 
 /-!
 # A fast plan checker
@@ -304,5 +304,15 @@ theorem accepts_eq (S : Spec Nat) (G goals : List Nat) (p : Plan Nat) :
     | some C =>
       rw [hF, hC] at h
       exact Same.all h _
+
+/-- Programs that the checker accepts. -/
+abbrev Checked (L : System Nat) := { P : Program Nat // P.ok L = true }
+
+/-- Add the subtask `c` with the plan `p`, if the fast checker accepts it. -/
+def Checked.add {L : System Nat} (P : Checked L) (c : IndepSubtask Nat) (p : Plan Nat) :
+    Checked L :=
+  if h : accepts (L.usable P.1.solved c.ctx) c.ins c.outs p = true then
+    ⟨(c, p) :: P.1, by rw [accepts_eq] at h; simp [Program.ok, h, P.2]⟩
+  else P
 
 end SSP.Fast

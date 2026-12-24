@@ -3,12 +3,16 @@ import SSP.Core.Derivable
 import SSP.Core.Checker
 import SSP.Core.Eval
 import SSP.Search
+import SSP.Contexts
 import SSP.Meta.CheckerSound
 import SSP.Meta.Progress
 import SSP.Meta.Meaning
 import SSP.Meta.SearchComplete
 import SSP.Meta.Countermodel
+import SSP.Meta.Contexts
 import SSP.Logic.Natural
 import SSP.Logic.Rules
 import SSP.Logic.Encode
+import SSP.Logic.Modal
+import SSP.Logic.Independent
 import SSP.Fast

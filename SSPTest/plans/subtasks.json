@@ -6,7 +6,7 @@
 "_ctx.b"
 ],
 "relations":[
-{"method":"_ctx: f","inputs":[0],"outputs":[1],"subtasks":[]}
+{"method":"_ctx: f","inputs":[0],"outputs":[1],"subtasks":[],"independent":[]}
 ],
 "given":[0],
 "goals":[1],
@@ -22,9 +22,9 @@
 "u.q"
 ],
 "relations":[
-{"method":"u: m","inputs":[],"outputs":[0],"subtasks":[]},
-{"method":"u: g","inputs":[1,0],"outputs":[2],"subtasks":[]},
-{"method":"u: h","inputs":[],"outputs":[3],"subtasks":[{"inputs":[1],"outputs":[2]}]}
+{"method":"u: m","inputs":[],"outputs":[0],"subtasks":[],"independent":[0]},
+{"method":"u: g","inputs":[1,0],"outputs":[2],"subtasks":[],"independent":[]},
+{"method":"u: h","inputs":[],"outputs":[3],"subtasks":[{"inputs":[1],"outputs":[2]}],"independent":[]}
 ],
 "given":[],
 "goals":[3],

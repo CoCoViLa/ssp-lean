@@ -7,9 +7,9 @@
 "s.r"
 ],
 "relations":[
-{"method":"this: s.x = 3","inputs":[],"outputs":[0],"subtasks":[]},
-{"method":"s: sq","inputs":[0],"outputs":[1],"subtasks":[]},
-{"method":"s: at10","inputs":[],"outputs":[2],"subtasks":[{"inputs":[0],"outputs":[1]}]}
+{"method":"this: s.x = 3","inputs":[],"outputs":[0],"subtasks":[],"independent":[]},
+{"method":"s: sq","inputs":[0],"outputs":[1],"subtasks":[],"independent":[]},
+{"method":"s: at10","inputs":[],"outputs":[2],"subtasks":[{"inputs":[0],"outputs":[1]}],"independent":[]}
 ],
 "given":[],
 "goals":[2],
