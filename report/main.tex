@@ -20,6 +20,7 @@
 \newcommand{\Der}[2]{#1 \vdash_S #2}
 \newcommand{\todo}[1]{\textcolor{red}{[TODO: #1]}}
 \newcommand{\issue}[1]{\href{https://github.com/CoCoViLa/CoCoViLa/issues/#1}{\##1}}
+\newcommand{\issuenote}[1]{\footnote{\url{https://github.com/CoCoViLa/CoCoViLa/issues/#1}}}
 \lstset{basicstyle=\small\ttfamily,columns=fullflexible,keepspaces=true,
   frame=single,framerule=0.3pt,xleftmargin=1em,xrightmargin=1em}
 
@@ -457,20 +458,21 @@ The export takes care of what the formalization does not have:
 Export and import are not proved. A mistake there could make the checker judge another
 plan than the one that runs.
 
-\subsection{Bugs found}
+\subsection{Bugs found}\label{sec:bugs}
 
 Before writing the definitions, we asked what $\sub{x}{y}$ should mean if $x$ already has a
 value outside, and compared the answer with what the planner did. This led to several bug
-reports. Two of these bugs are fixed:
+reports. Two of these bugs are fixed:\footnote{\url{https://github.com/CoCoViLa/CoCoViLa/pull/153}}
 \begin{description}
-\item[Outdated values (\issue{144}).] This is example~\eqref{eq:ex}, with $x = 3$ set in
-  the scheme and exported as a relation. The proved checker rejects the plan that the Java
-  planner made, and \lean{ssp-check} explains that the body ``uses the outer value of \lean{s.y}, which depends on an input of the subtask''. In
+\item[Outdated values.] This is example~\eqref{eq:ex}, with $x = 3$ set in
+  the scheme and exported as a relation.\issuenote{144} The proved checker rejects the plan that the Java
+  planner made, and \lean{ssp-check} explains that the body ``uses the outer
+  value of \lean{s.y}, which depends on an input of the subtask''. In
   the fixed planner, a body starts without the values that depend on the inputs of its
   subtask, and the relations that compute them can be used again. The planner finds
   these values as the checker does, by going through the steps already made.
-\item[Unneeded steps (\issue{150}).] The optimizer, which removes steps that no goal needs,
-  kept relations outside a subtask only because they compute an input of the subtask. The
+\item[Unneeded steps.] The optimizer, which removes steps that no goal needs,
+  kept relations outside a subtask only because they compute an input of the subtask.\issuenote{150} The
   subtask gets that input from its caller, so a method ran for nothing.
 \end{description}
 The first bug gave wrong results without any message. The fix costs little: planning the
@@ -479,8 +481,8 @@ difference.
 
 The formalization also helped to see what is \emph{not} a bug. Two further reports turned
 out to describe intended behaviour: additional outputs of type \lean{void}, which express
-control flow, and relations such as $\mathit{state}, x \to \mathit{state}, y$ that
-overwrite a known value. \todo{update when the reports on independent subtasks, \issue{145}
+control flow,\issuenote{148} and relations such as $\mathit{state}, x \to \mathit{state}, y$ that
+overwrite a known value.\issuenote{152} \todo{update when the reports on independent subtasks, \issue{145}
 to \issue{147}, are reviewed}
 
 \subsection{Real schemes}
@@ -567,10 +569,10 @@ one expects no difference, but an update is meant to change the value. \lean{ssp
 lists the attributes that a step of an accepted plan computes although they already have a
 value there. This is the case for 27 of the 109 real problems.
 
-This blind spot is real. A first version of the fix for \issue{144} could overwrite an input
+This blind spot is real. A first version of the fix for outdated values could overwrite an input
 that a subtask was called with, by a relation needed for nothing else. The checker accepted
 its plans, as in the formalization the input keeps its value. The mistake was found in a
-code review. It had the same cause as \issue{150} and was fixed together with it.
+code review. It had the same cause as the unneeded steps in Section~\ref{sec:bugs} and was fixed together with it.
 
 \paragraph{Independent subtasks.}
 They are checked as separate problems, but are not part of the formalization. Their logic
