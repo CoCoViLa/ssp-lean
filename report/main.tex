@@ -612,8 +612,9 @@ unsolvable,\issuenote{146} and mixed up two with the same variables.\issuenote{1
 are fixed too.\footnote{\url{https://github.com/CoCoViLa/CoCoViLa/pull/156}} The definitions of
 Section~\ref{sec:indep} raised two more questions. Synthesis crashed if a class used itself as
 the context of a subtask.\issuenote{157} CoCoViLa now refuses such specifications with a message,
-although some of them have a solution by our rules. If a relation lists the same independent
-subtask twice, the program still passes it to the method only once and does not compile.\issuenote{158}
+although some of them have a solution by our rules. If a relation listed the same independent
+subtask twice, its method got only one of them, and the program did not compile.\issuenote{158} It now
+gets a separate object for each.
 
 The formalization also helped to see what is \emph{not} a bug. Two further reports turned
 out to describe intended behaviour: additional outputs of type \lean{void}, which express
