@@ -79,6 +79,33 @@ theorem always_100 (p : Plan A) (h : accepts S [x] [r] p = true) (x₀ : Nat) :
   exact hg r List.mem_cons_self
 
 /-!
+The value 3 is given here. If a relation computes it instead, no model has a valuation
+for this: `x` is always 3, but `at10` calls the subtask with 10. Then
+`accepts_correct` says nothing, although the checker still rejects the stale plan.
+-/
+
+def three : Rel A := { ins := [], outs := [x], method := "3" }
+
+def I₃ : Interp A Nat := fun rel fs as => if rel.method = "3" then some [3] else I rel fs as
+
+example : accepts (three :: S) [] [r] (.snoc (.snoc (.snoc .nil three .nil) sq .nil) at10
+    (.cons [y] .nil .nil)) = false := by decide
+
+theorem no_model (M : Family A Nat) (hM : IsModel I₃ (three :: S) M) (τ : A → Nat) : ¬ M [] τ := by
+  intro h
+  have key : ∀ G τ', M G τ' → τ' x = 3 ∧ τ' y = 9 := by
+    intro G τ' h'
+    have h1 := hM G τ' h' three (by simp) [] (by simp [Realizes, three])
+    have h2 := hM G τ' h' sq (by simp [S]) [] (by simp [Realizes, sq])
+    simp [I₃, three] at h1
+    simp [I₃, I, sq] at h2
+    exact ⟨h1.symm, by rw [← h2, ← h1]⟩
+  have h3 := hM [] τ h at10 (by simp [S]) [fun as => if as = [3] then some [9] else none] (by
+    refine ⟨fun τ' h' _ => ?_, trivial⟩
+    simp [key _ _ h'])
+  simp [I₃, I, at10] at h3
+
+/-!
 The dependence can also go through the body of an earlier subtask: `r` has no
 inputs, but its body captured `x`.
 

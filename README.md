@@ -109,6 +109,7 @@ result then depends on the methods.
 - `SSPTest/`: examples, plans that must be rejected, and the axioms used
 - `docs/design.md`: why it is defined this way
 - `papers/`: what this is based on
+- `report/`: a report on this work, in LaTeX; `./report/build` makes `report/out/main.pdf`
 
 ## Building
 
