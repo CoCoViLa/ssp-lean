@@ -38,9 +38,9 @@ def AllTotal : List (Subtask V) → List (Fn α) → Prop
   | s :: ss, f :: fs => f.Total s ∧ AllTotal ss fs
   | _, _ => False
 
-/-- Methods return a result when the functions they are given are total. -/
-def Interp.Total (I : Interp V α) : Prop :=
-  ∀ (r : Rel V) (fs : List (Fn α)) (as : List α), AllTotal r.subs fs →
+/-- The methods of `S` return a result when the functions they are given are total. -/
+def Interp.Total (I : Interp V α) (S : Spec V) : Prop :=
+  ∀ r ∈ S, ∀ (fs : List (Fn α)) (as : List α), AllTotal r.subs fs →
     as.length = r.ins.length → ∃ bs, I r fs as = some bs ∧ bs.length = r.outs.length
 
 /-- Every attribute the checker knows has a value. -/
@@ -79,19 +79,19 @@ theorem Covers.enter {C : Ctx V} {σ : Store V α} (h : Covers C σ) {X K : List
     · simp_all
 
 mutual
-theorem eval_total {S : Spec V} {I : Interp V α} (hI : I.Total) : ∀ (p : Plan V) {C D : Ctx V}
+theorem eval_total {S : Spec V} {I : Interp V α} (hI : I.Total S) : ∀ (p : Plan V) {C D : Ctx V}
     {σ : Store V α}, check S p C = some D → Covers C σ →
     ∃ σ', eval I p σ = some σ' ∧ Covers D σ'
   | .nil, C, D, σ, h, hC => by
     rw [check] at h; cases h; exact ⟨σ, by rw [eval], hC⟩
   | .snoc p r bs, C, D, σ, h, hC => by
-    obtain ⟨C', hp, _, hi, hb, rfl⟩ := check_snoc h
+    obtain ⟨C', hp, hr, hi, hb, rfl⟩ := check_snoc h
     obtain ⟨σ', hσ', hC'⟩ := eval_total hI p hp hC
     obtain ⟨as, has, hasl⟩ := read_total (σ := σ') fun a ha => hC' a (hi a ha)
-    obtain ⟨res, hres, hresl⟩ := hI r _ as (evalBodies_total hI bs hb hC') hasl
+    obtain ⟨res, hres, hresl⟩ := hI r hr _ as (evalBodies_total hI bs hb hC') hasl
     exact ⟨σ'.assign r.outs res, by rw [eval]; simp [hσ', has, hres], hC'.assign hresl⟩
 
-theorem evalBodies_total {S : Spec V} {I : Interp V α} (hI : I.Total) : ∀ (bs : Bodies V)
+theorem evalBodies_total {S : Spec V} {I : Interp V α} (hI : I.Total S) : ∀ (bs : Bodies V)
     {ss : List (Subtask V)} {C : Ctx V} {σ : Store V α}, checkBodies S bs ss C = true →
     Covers C σ → AllTotal ss (evalBodies I bs ss σ)
   | .nil, [], _, _, _, _ => by simp [evalBodies, AllTotal]
@@ -108,7 +108,7 @@ end
 
 /-- **Accepted plans run to the end**, and all goals get a value. -/
 theorem accepts_runs {S : Spec V} {G goals : List V} {p : Plan V} {I : Interp V α}
-    (h : accepts S G goals p = true) (hI : I.Total) (τ : V → α) :
+    (h : accepts S G goals p = true) (hI : I.Total S) (τ : V → α) :
     ∃ σ, eval I p (Store.init G τ) = some σ ∧ ∀ g ∈ goals, (σ g).isSome = true := by
   obtain ⟨C, hp, hg⟩ := accepts_iff.1 h
   obtain ⟨σ, hσ, hC⟩ := eval_total hI p (σ := Store.init G τ) hp (fun v hv => by

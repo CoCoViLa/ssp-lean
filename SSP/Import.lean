@@ -1,6 +1,6 @@
 import Lean.Data.Json
 import SSP.Fast
-import SSP.Meta.SearchComplete
+import SSP.Meta.Contexts
 import SSP.Meta.Countermodel
 
 /-!
@@ -8,14 +8,15 @@ import SSP.Meta.Countermodel
 
 Reads problems with plans from JSON and checks them. This part is not proved. A
 mistake in it can make the checker judge another plan than the one in the file,
-so it does as little as possible: the verdict itself comes from `Fast.accepts`.
+so it does as little as possible: the verdict itself comes from `Fast.Checked.add`.
 
     { "name": "...",
       "problems": [{
         "name": "...",
         "attributes": ["a.x", ...],
         "relations": [{ "method": "...", "inputs": [0], "outputs": [1],
-                        "subtasks": [{ "inputs": [2], "outputs": [3] }] }],
+                        "subtasks": [{ "inputs": [2], "outputs": [3] }],
+                        "independent": [1] }],
         "given": [0],
         "goals": [1],
         "missed": [2],
@@ -24,6 +25,11 @@ so it does as little as possible: the verdict itself comes from `Fast.accepts`.
 Attributes and relations are referred to by their positions. A step has one body
 for each subtask of its relation, and a body is a list of steps. `goals` is what
 the plan is said to compute, and `missed` is what the planner could not solve.
+
+An independent subtask is a problem of its own, in the same file: its inputs are
+`given`, and `independent` of a relation has the positions of these problems. Each such problem is a context, as the
+file does not say which of them belong to the same class. Its `plan` is `null` if no
+plan in the file uses it.
 -/
 
 namespace SSP.Import
@@ -32,12 +38,16 @@ open Lean (Json)
 
 structure Problem where
   name : String
+  /-- The name of its context. -/
+  ctx : String
   attributes : Array String
   spec : Spec Nat
   given : List Nat
   goals : List Nat
   /-- Goals the planner did not solve. -/
   missed : List Nat
+  /-- Whether the file has a plan. -/
+  planned : Bool
   plan : Plan Nat
   /-- Steps, including those of bodies. -/
   steps : Nat
@@ -63,10 +73,24 @@ def ids (n : Nat) (j : Json) : Except String (List Nat) := do
   if a.any (· ≥ n) then throw s!"there is no attribute {a.toList.filter (· ≥ n)}"
   return a.toList
 
-def readRel (n : Nat) (j : Json) : Except String (Rel Nat) := do
+/-- The attributes `key` of a problem. -/
+def idsOf (key : String) (j : Json) : Except String (List Nat) := do
+  ids (← (← j.getObjVal? "attributes").getArr?).size (← j.getObjVal? key)
+
+/-- The problem at position `i` as an independent subtask. -/
+def readIndep (problems : Array Json) (i : Nat) : Except String (IndepSubtask Nat) := do
+  let some j := problems[i]? | throw s!"there is no problem {i}"
+  return {
+    ctx := toString i
+    ins := ← idsOf "given" j
+    outs := (← idsOf "goals" j) ++ (← idsOf "missed" j) }
+
+def readRel (problems : Array Json) (n : Nat) (j : Json) : Except String (Rel Nat) := do
   let subs ← (← (← j.getObjVal? "subtasks").getArr?).mapM fun s => do
     return { ins := ← ids n (← s.getObjVal? "inputs"), outs := ← ids n (← s.getObjVal? "outputs") }
+  let indep : List Nat ← Lean.fromJson? (← j.getObjVal? "independent")
   return {
+    indep := ← indep.mapM (readIndep problems)
     subs := subs.toList
     ins := ← ids n (← j.getObjVal? "inputs")
     outs := ← ids n (← j.getObjVal? "outputs")
@@ -100,30 +124,50 @@ partial def readSteps (rels : Array (Rel Nat)) (own : List Nat) (j : Json) :
         ++ f.overwritten }
   return f
 
-def readProblem (j : Json) : Except String Problem := do
+def readProblem (problems : Array Json) (i : Nat) (j : Json) : Except String Problem := do
   let attributes ← (Lean.fromJson? (← j.getObjVal? "attributes") : Except String (Array String))
   let n := attributes.size
-  let rels ← (← (← j.getObjVal? "relations").getArr?).mapM (readRel n)
-  let given ← ids n (← j.getObjVal? "given")
-  let f ← readSteps rels given (← j.getObjVal? "plan")
+  let rels ← (← (← j.getObjVal? "relations").getArr?).mapM (readRel problems n)
+  let given ← idsOf "given" j
+  let plan ← j.getObjVal? "plan"
+  let f ← if plan.isNull then pure { own := {} } else readSteps rels given plan
   return {
     name := ← (← j.getObjVal? "name").getStr?
+    ctx := toString i
     attributes, given
     spec := rels.toList
-    goals := ← ids n (← j.getObjVal? "goals")
-    missed := ← ids n (← j.getObjVal? "missed")
+    goals := ← idsOf "goals" j
+    missed := ← idsOf "missed" j
+    planned := !plan.isNull
     plan := f.plan
     steps := f.steps
     overwritten := f.overwritten.eraseDups }
 
 /-- The problems of a file. -/
-def read (text : String) : Except String (List Problem) := do
+def read (text : String) : Except String (Array Problem) := do
   let ps ← (← (← Json.parse text).getObjVal? "problems").getArr?
-  return (← ps.mapM readProblem).toList
+  let ps ← ps.mapIdxM (readProblem ps)
+  for P in ps do
+    -- Such a problem is not reported, so it must be an independent subtask.
+    unless P.planned || ps.any (·.spec.any (·.indep.any (·.ctx = P.ctx))) do
+      throw s!"no plan for {P.name}"
+  return ps
 
-/-- The verdict: `accepts_sound`, `accepts_runs` and `accepts_correct` hold for
-the plan if this is `true` (see `Fast.accepts_eq`). -/
-def Problem.accepted (P : Problem) : Bool := Fast.accepts P.spec P.given P.goals P.plan
+/-- Each problem has a context of its own. -/
+def system (ps : Array Problem) : System Nat := (ps.map fun P => (P.ctx, P.spec)).toList
+
+/-- What the plan of `P` is said to solve. -/
+def Problem.claim (P : Problem) : IndepSubtask Nat :=
+  { ctx := P.ctx, ins := P.given, outs := P.goals }
+
+/-- The program made of the plans in the file: plans are added until no more is
+accepted. The theorems about programs hold for it (`SSP/Meta/Contexts.lean`), so
+they hold for the plan of `P` if the program solves `P.claim`. -/
+partial def program (ps : Array Problem) (P : Fast.Checked (system ps) := ⟨[], rfl⟩) :
+    Fast.Checked (system ps) :=
+  let P' := ps.foldl (init := P) fun P p =>
+    if !p.planned || p.claim ∈ P.1.solved then P else P.add p.claim p.plan
+  if P'.1.length = P.1.length then P else program ps P'
 
 /-! ## Goals the planner did not solve -/
 
@@ -137,54 +181,63 @@ partial def optimistic (S : Spec Nat) (w : Std.HashSet Nat) : Std.HashSet Nat :=
 
 /-- Whether `g` can be computed, with the proof of the answer. The search can
 take exponential time. -/
-def derivable (S : Spec Nat) (G : List Nat) (g : Nat) : Decidable (Derives S G g) :=
+def derivable (L : System Nat) (C : String) (G : List Nat) (g : Nat) :
+    Decidable (DerivesIn L C G g) :=
   -- One set of attributes is mostly enough to refute a goal, and is quick to check.
-  let w := (optimistic S (.ofList G)).toList
-  if h : Refutes S G g [w] then .isFalse h.not_derives else inferInstance
+  let w := (optimistic (L.spec C) (.ofList G)).toList
+  if h : Refutes (L.spec C) G g [w] then .isFalse fun hd => h.not_derives hd.derives
+  else inferInstance
 
-def Problem.canCompute (P : Problem) (g : Nat) : Bool :=
-  @decide _ (derivable P.spec P.given g)
+def canCompute (ps : Array Problem) (P : Problem) (g : Nat) : Bool :=
+  @decide _ (derivable (system ps) P.ctx P.given g)
 
 /-! ## Reasons -/
 
 def Problem.names (P : Problem) (vs : List Nat) : String :=
   ", ".intercalate (vs.map fun v => P.attributes[v]?.getD (toString v))
 
-def describe (P : Problem) (r : Rel Nat) : String :=
+def describe (ps : Array Problem) (P : Problem) (r : Rel Nat) : String :=
+  let indep := r.indep.filterMap fun c => (ps.find? (·.ctx = c.ctx)).map fun Q =>
+    s!"[|- {Q.names c.ins} -> {Q.names c.outs}]"
   let subs := r.subs.map fun s => s!"[{P.names s.ins} -> {P.names s.outs}]"
-  let left := ", ".intercalate (subs ++ if r.ins.isEmpty then [] else [P.names r.ins])
+  let left := ", ".intercalate (indep ++ subs ++ if r.ins.isEmpty then [] else [P.names r.ins])
   s!"{left} -> {P.names r.outs} \{{r.method}}"
 
 mutual
-/-- The context after the plan, or why it is rejected. -/
-def explain (P : Problem) : Plan Nat → Fast.Ctx → Except String Fast.Ctx
+/-- The context after the plan, or why it is rejected. `T` are the independent subtasks
+that are solved. -/
+def explain (ps : Array Problem) (T : List (IndepSubtask Nat)) (P : Problem) :
+    Plan Nat → Fast.Ctx → Except String Fast.Ctx
   | .nil, F => .ok F
   | .snoc p r bs, F => do
-    let F ← explain P p F
+    let F ← explain ps T P p F
+    unless r.indep ⊆ T do
+      throw s!"{describe ps P r}: no accepted plan for an independent subtask"
     let unknown := r.ins.filter (!F.contains ·)
     unless unknown.isEmpty do
-      throw s!"{describe P r}: no value for {P.names unknown}"
-    explainBodies P r bs r.subs F
+      throw s!"{describe ps P r}: no value for {P.names unknown}"
+    explainBodies ps T P r bs r.subs F
     return Fast.extend F (Fast.deps F (r.ins ++ captured bs r.subs)) r.outs
 
-def explainBodies (P : Problem) (r : Rel Nat) :
+def explainBodies (ps : Array Problem) (T : List (IndepSubtask Nat)) (P : Problem)
+    (r : Rel Nat) :
     Bodies Nat → List (Subtask Nat) → Fast.Ctx → Except String Unit
   | .cons K p bs, s :: ss, F => do
-    let place := s!"{describe P r}, subtask [{P.names s.ins} -> {P.names s.outs}]"
+    let place := s!"{describe ps P r}, subtask [{P.names s.ins} -> {P.names s.outs}]"
     let unknown := K.filter fun v => v ∉ s.ins && !F.contains v
     unless unknown.isEmpty do
       throw s!"{place}: no value for {P.names unknown}"
     let stale := K.filter fun v => v ∉ s.ins && !Fast.clean F (Fast.mask s.ins) v
     unless stale.isEmpty do
       throw s!"{place}: uses the outer value of {P.names stale}, which depends on an input of the subtask"
-    discard <| explain P p (Fast.enter F K s.ins)
-    explainBodies P r bs ss F
+    discard <| explain ps T P p (Fast.enter F K s.ins)
+    explainBodies ps T P r bs ss F
   | _, _, _ => return
 end
 
 /-- Why the plan is rejected. -/
-def Problem.reason (P : Problem) : String :=
-  match explain P P.plan (Fast.init P.given) with
+def Problem.reason (ps : Array Problem) (T : List (IndepSubtask Nat)) (P : Problem) : String :=
+  match explain ps T P P.plan (Fast.init P.given) with
   | .error e => e
   | .ok F => s!"goals not computed: {P.names (P.goals.filter (!F.contains ·))}"
 

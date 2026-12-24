@@ -30,6 +30,17 @@ functions that are right in the valuations of the body.
 needs no nested search, as the plan so far computes the same. Any other subtask
 adds a given attribute, and there are finitely many. This bounds the nesting.
 
+**An independent subtask is solved before it is used.** `[C |- x -> y]` takes nothing
+from outside, so its program is a fixed function, and once it is solved, the relation
+that needs it is an ordinary one. So `Core` has only a field for these subtasks and
+ignores it, and `Contexts` leaves out the relations whose independent subtasks are not
+solved. All theorems about plans are used as they are.
+
+**The main problem is an independent subtask too**, in the context of the main class.
+A program is a list of solved subtasks, in which a plan can use only what was solved
+before. This rules out circular solutions, although contexts may refer to each other in
+any way.
+
 **No dependencies.** Only Lean itself, so that a new Lean version is easy to
 follow and the checker stays small.
 
@@ -45,6 +56,6 @@ out, as otherwise the specification would contradict itself and have no model.
 
 ## Next steps
 
-1. Independent subtasks.
-2. Compare the definitions with the papers in `papers/`, which are the authority
+1. Compare the definitions with the papers in `papers/`, which are the authority
    where they differ, except for recomputing.
+2. Compare `solvable_iff_s4` with Mints 1984, which is missing in `papers/`.

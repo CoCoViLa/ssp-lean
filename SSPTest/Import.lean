@@ -11,11 +11,15 @@ namespace SSPTest.Import
 
 open SSP.Import
 
-/-- For each problem: whether the plan is accepted, or why not, and for each goal
-the planner did not solve, whether it can be computed. -/
-def verdicts (text : String) : Except String (List (String × List Bool)) := do
-  return (← read text).map fun P =>
-    (if P.accepted then "accepted" else P.reason, P.missed.map P.canCompute)
+/-- For each problem with a plan: whether the plan is accepted, or why not, and for
+each goal the planner did not solve, whether it can be computed. -/
+def verdictsOf (ps : Array Problem) : List (String × List Bool) :=
+  let solved := (program ps).1.solved
+  (ps.toList.filter (·.planned)).map fun P =>
+    (if P.claim ∈ solved then "accepted" else P.reason ps solved, P.missed.map (canCompute ps P))
+
+def verdicts (text : String) : Except String (List (String × List Bool)) :=
+  return verdictsOf (← read text)
 
 def issue144 := include_str "plans/issue-144.json"
 def subtasks := include_str "plans/subtasks.json"
@@ -33,14 +37,27 @@ def kripke := include_str "plans/kripke-c2x2.json"
 /-- info: Except.ok [("accepted", [true])] -/
 #guard_msgs in #eval verdicts kripke
 
-/-- Without the last step, the plan no longer computes its goal. -/
-def shortened : Except String (List (String × List Bool)) := do
-  return (← read subtasks).map fun P =>
-    let P := { P with plan := match P.plan with | .snoc p _ _ => p | .nil => .nil }
-    (if P.accepted then "accepted" else P.reason, [])
+/-- The example with the last step of the plan of problem `i` left out. -/
+def shortened (i : Nat) : Except String (List (String × List Bool)) :=
+  return verdictsOf <| (← read subtasks).modify i fun P =>
+    { P with plan := match P.plan with | .snoc p _ _ => p | .nil => .nil }
 
-/-- info: Except.ok [("goals not computed: _ctx.b", []), ("goals not computed: u.q", [])] -/
-#guard_msgs in #eval shortened
+/-- info: Except.ok [("accepted", []), ("goals not computed: u.q", [])] -/
+#guard_msgs in #eval shortened 1
+
+-- Without a plan for the independent subtask, the relation that needs it cannot be used.
+/-- info: Except.ok [("goals not computed: _ctx.b", []),
+ ("[|- _ctx.a -> _ctx.b] -> u.r {u: m}: no accepted plan for an independent subtask", [])] -/
+#guard_msgs in #eval shortened 0
+
+-- An older export: it does not say which relation needs the independent subtask.
+/-- info: Except.error "property not found: independent" -/
+#guard_msgs in #eval verdicts (subtasks.replace ",\"independent\":[0]" "")
+
+-- Only an independent subtask can be without a plan.
+/-- info: Except.error "no plan for main" -/
+#guard_msgs in #eval verdicts "{\"problems\": [{\"name\": \"main\", \"attributes\": [\"a\"],
+  \"relations\": [], \"given\": [], \"goals\": [], \"missed\": [0], \"plan\": null}]}"
 
 /-- info: Except.error "there is no attribute [7]" -/
 #guard_msgs in #eval verdicts "{\"problems\": [{\"name\": \"\", \"attributes\": [\"a\"],

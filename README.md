@@ -31,6 +31,22 @@ For every specification, set of given attributes and goals:
 *model* (`IsModel` in `SSP/Meta/Meaning.lean`): valuations that satisfy the
 relations. `SSPTest/Recompute.lean` gives one for a small example.
 
+### Independent subtasks
+
+A subtask `[C |- x -> y]` is solved with the relations of the class `C` alone, from
+`x` alone. A program consists of the plans of such subtasks and the plan of the main
+problem, which is a subtask of the main class. A class may refer to itself.
+
+| Theorem | Statement |
+|---|---|
+| `ok_sound` | What an accepted program solves is derivable. |
+| `ok_runs` | It runs to the end, if the methods return results. |
+| `ok_correct`, `ok_agree` | It computes the values the relations demand, so any two accepted programs agree. |
+| `System.solve_ok`, `System.solve_complete` | The checker accepts what the search finds, and the search finds a program whenever there is one. |
+| `System.solve_nodup` | The search plans each subtask once. |
+| `solvable_iff_s4` | Without dependent subtasks, a problem is solvable exactly if it follows in the modal logic S4, with `[C \|- x -> y]` read as `□(x → y)`. |
+| `solvable_iff_total` | S5 gives the same answer. |
+
 ### Recomputing
 
 In `[x -> y]` the attribute `x` may already have a value outside. The body must
@@ -44,8 +60,8 @@ compute the wrong value ([CoCoViLa#144](https://github.com/CoCoViLa/CoCoViLa/iss
 - CoCoViLa's Java planner and code generator. Its plans can be checked (below),
   its code is not proved.
 - Unfolding of classes, aliases and equations. Attributes are flat names.
-- Independent subtasks, `[Ctx |- x -> y]`. In exported plans, each one is checked
-  as a problem of its own.
+- The logic of specifications that have both kinds of subtasks: `derives_iff_entails`
+  is about dependent ones, `solvable_iff_s4` about independent ones.
 - Updating a value, such as `state, x -> state, y`. CoCoViLa's packages use this
   for the state of a simulation, and the generated program overwrites `state`.
   Here an attribute keeps its first value, so `accepts_correct` says nothing
@@ -72,6 +88,9 @@ The files come from CoCoViLa's `PlanExportTest`:
 ./mvnw test -Dtest=PlanExportTest -Dcocovila.packages=PACKAGES -Dcocovila.plans=OUT
 ```
 
+An independent subtask is a problem of its own in the file. The plan that uses it is
+accepted only if the plan of the subtask is.
+
 An accepted plan computes the right values if the specification has a model, so
 if no two relations give an attribute different values. A generated program
 overwrites values, while an attribute here keeps its first one. `ssp-check` lists
@@ -82,10 +101,11 @@ result then depends on the methods.
 
 - `SSP/Core/`: specifications, derivability, plan checker, evaluator
 - `SSP/Search.lean`: the search
+- `SSP/Contexts.lean`: independent subtasks: derivability, checker, evaluator, search
 - `SSP/Meta/`: the proofs
 - `SSP/Fast.lean`: a faster checker, proved equal to the one in `Core`
 - `SSP/Import.lean`, `Main.lean`: `ssp-check`, for plans exported from CoCoViLa
-- `SSP/Logic/`: the relation to intuitionistic propositional logic
+- `SSP/Logic/`: the relation to intuitionistic propositional logic and to S4
 - `SSPTest/`: examples, plans that must be rejected, and the axioms used
 - `docs/design.md`: why it is defined this way
 - `papers/`: what this is based on
