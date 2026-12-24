@@ -19,7 +19,6 @@
 \newcommand{\rel}[3]{#1 \to #2\;\{#3\}}
 \newcommand{\Der}[2]{#1 \vdash_S #2}
 \newcommand{\todo}[1]{\textcolor{red}{[TODO: #1]}}
-\newcommand{\issue}[1]{\href{https://github.com/CoCoViLa/CoCoViLa/issues/#1}{\##1}}
 \newcommand{\issuenote}[1]{\footnote{\url{https://github.com/CoCoViLa/CoCoViLa/issues/#1}}}
 \lstset{basicstyle=\small\ttfamily,columns=fullflexible,keepspaces=true,
   frame=single,framerule=0.3pt,xleftmargin=1em,xrightmargin=1em}
@@ -464,7 +463,7 @@ plan than the one that runs.
 
 Before writing the definitions, we asked what $\sub{x}{y}$ should mean if $x$ already has a
 value outside, and compared the answer with what the planner did. This led to several bug
-reports. Two of these bugs are fixed:\footnote{\url{https://github.com/CoCoViLa/CoCoViLa/pull/153}}
+reports. Two of them are about the plans formalized here, and are fixed:\footnote{\url{https://github.com/CoCoViLa/CoCoViLa/pull/153}}
 \begin{description}
 \item[Outdated values.] This is example~\eqref{eq:ex}, with $x = 3$ set in
   the scheme and exported as a relation.\issuenote{144} The proved checker rejects the plan that the Java
@@ -481,11 +480,15 @@ The first bug gave wrong results without any message. The fix costs little: plan
 slowest scheme takes about 6\,\% longer, and for two other large schemes we saw no clear
 difference.
 
+Three more bugs were in the handling of independent subtasks, which are not part of the
+formalization: the planner failed when it reused one,\issuenote{145} took a solvable one for
+unsolvable,\issuenote{146} and mixed up two with the same variables.\issuenote{147} They
+are fixed too.\footnote{\url{https://github.com/CoCoViLa/CoCoViLa/pull/156}}
+
 The formalization also helped to see what is \emph{not} a bug. Two further reports turned
 out to describe intended behaviour: additional outputs of type \lean{void}, which express
 control flow,\issuenote{148} and relations such as $\mathit{state}, x \to \mathit{state}, y$ that
-overwrite a known value.\issuenote{152} \todo{update when the reports on independent subtasks, \issue{145}
-to \issue{147}, are reviewed}
+overwrite a known value.\issuenote{152}
 
 \subsection{Real schemes}
 
