@@ -16,6 +16,7 @@
 
 \newcommand{\lean}[1]{\texttt{#1}}
 \newcommand{\sub}[2]{[#1 \to #2]}
+\newcommand{\ind}[3]{[#1 \vdash #2 \to #3]}
 \newcommand{\rel}[3]{#1 \to #2\;\{#3\}}
 \newcommand{\Der}[2]{#1 \vdash_S #2}
 \newcommand{\todo}[1]{\textcolor{red}{[TODO: #1]}}
@@ -43,7 +44,9 @@ an argument, has an input that already has a value outside. We formalize SSP
 with subtasks in Lean~4, define when a plan may use an outer value, and prove
 that a plan checker is sound, that a search is complete, and that this
 restriction makes no solvable problem unsolvable. We also give a machine-checked
-proof of the correspondence with intuitionistic logic. The checker is applied to
+proof of the correspondence with intuitionistic logic. The
+results on plans extend to \emph{independent subtasks}, which are solved in the context of a
+class of their own. Specifications that have only these correspond to the modal logic S4. The checker is applied to
 plans made by the Java planner of the CoCoViLa system. Working out the meaning of
 subtasks exposed a bug in that planner, which reused outdated values; the checker
 rejects its plan and was used to test the fix. After the fix, all plans for 66
@@ -116,6 +119,9 @@ example above.
   (Section~\ref{sec:theorems}).
 \item A machine-checked proof that SSP derives what intuitionistic propositional
   logic derives, in both directions (Section~\ref{sec:logic}).
+\item An extension of the results on plans to independent subtasks, and a machine-checked proof
+  that specifications which have only these correspond to the modal logic S4
+  (Section~\ref{sec:indep}).
 \item A checker for plans exported from CoCoViLa, bugs found and fixed in its
   planner, and results for real schemes and random specifications
   (Section~\ref{sec:cocovila}).
@@ -132,7 +138,8 @@ of the Lean development.
 
 Attributes are elements of any type with decidable equality. We use set notation for
 lists of attributes where only membership matters. The order matters for the arguments and
-results of methods and subtasks.
+results of methods and subtasks. Independent subtasks are added in Section~\ref{sec:indep};
+until then, a subtask is one whose body can use values from outside.
 
 \begin{definition}[\lean{Rel}, \lean{Spec}]
 A \emph{subtask} $\sub{X}{Y}$ is a pair of lists of attributes. A \emph{relation}
@@ -389,9 +396,114 @@ connectives, and the introduction of a disjunction, follow the rules of natural 
 search this gives a verified decision procedure for intuitionistic propositional logic.
 We do not claim that it is fast: the problem is PSPACE-complete~\cite{Statman1979}.
 
+\section{Independent subtasks}\label{sec:indep}
+
+A subtask can be solved with the help of what is known around it, which makes planning hard.
+Independent subtasks were introduced in PRIZ, in a weaker form described below, to make the
+search faster~\cite[p.~180]{MintsTyugu1990}. Here an \emph{independent subtask}
+$\ind{C}{X}{Y}$ names a context $C$, in CoCoViLa a class. It has to be solved with the
+relations of $C$ alone, from $X$ alone. This form is that of the NUT system~\cite[Section~5.2]{MatskinTyugu2001} and of
+CoCoViLa~\cite[Section~6.4]{Grigorenko2010}. We call the subtasks of the previous sections
+\emph{dependent}.
+
+\subsection{Contexts and programs}
+
+A \emph{system} is a finite list of named contexts, each with a specification. Contexts
+have separate attributes. A relation can now have independent subtasks too, and their
+contexts may be any of the system, also its own.
+
+\begin{definition}[\lean{DerivesIn}, \lean{System.Solvable}]
+$\Gamma \vdash_C v$, read ``$v$ can be computed from $\Gamma$ in $C$'', is defined for all
+contexts $C$ at once. The rules are those of Definition~\ref{def:der}, with the relations of
+$C$ for $S$ and one more premise:
+\[
+  X \vdash_{C'} y \quad \text{for all independent subtasks } \ind{C'}{X}{Y} \text{ of } r
+  \text{ and all } y \in Y .
+\]
+$\ind{C}{X}{Y}$ is \emph{solvable} if $X \vdash_C y$ for all $y \in Y$.
+\end{definition}
+
+Neither $\Gamma$ nor the calling context appears in the new premise. So the main problem has
+the same form as an independent subtask: compute the goals from the given attributes in
+the context of the main class. There is only one kind of problem.
+
+\begin{definition}[\lean{Program}, \lean{Program.ok}]
+A \emph{program} is a sequence of independent subtasks, each with a plan. It is
+\emph{accepted} if each plan is accepted, in the sense of Definition~\ref{def:check}, for
+the relations of its context whose independent subtasks occur earlier in the sequence.
+\end{definition}
+
+The order rules out circular solutions, while contexts may refer to each other in any way. The
+plan of a solved subtask gives a fixed function. When a program runs, each method gets the
+functions of its independent subtasks, besides those for its dependent ones. So, once
+these subtasks are solved, a relation is an ordinary relation with an ordinary method, and the theorems
+of Section~\ref{sec:theorems} apply to each plan without new proofs about plans.
+
+For a model, each context $C$ has its own family $M_C$. A function $h$ is \emph{right} for
+$\ind{C}{X}{Y}$ if $h(\tau(X)) = \tau(Y)$ for all $\tau \in M_C(X)$. Unlike for a dependent
+subtask, $\tau$ need not agree with anything outside. The family $(M_C)$ is a model if in each
+context the methods give the right outputs, whenever the functions for dependent subtasks
+realize them and those for independent subtasks are right (\lean{IsModelIn}).
+
+\begin{theorem}[\lean{ok\_sound}, \lean{ok\_runs}, \lean{ok\_correct}, \lean{ok\_agree}]
+\label{thm:programs}
+Every subtask in an accepted program is solvable. If the methods are total, so is the
+function that the program computes for it. If the system has a model, this function is
+right, and any two accepted programs give the same results for a subtask $\ind{C}{X}{Y}$ that
+both solve, on the values $\tau(X)$ for each $\tau \in M_C(X)$.
+\end{theorem}
+
+\begin{theorem}[\lean{System.solve\_ok}, \lean{System.solve\_complete}, \lean{System.solve\_nodup}]
+There is a search that finds an accepted program for every solvable problem. No
+subtask is planned twice in it.
+\end{theorem}
+
+The search goes through the independent subtasks of the system and solves what can be solved
+with those solved before, until nothing changes.
+
+\subsection{The modal logic S4}
+
+Mints and Tyugu report that planning with independent subtasks is complete for a fragment of
+S4~\cite[p.~180]{MintsTyugu1990}, a result of Mints~\cite{Mints1984}. We did not have access to
+that paper, so our statement and proof may differ from his.
+
+Take a system whose relations have no dependent subtasks. An attribute $x$ of the context
+$C$ becomes a propositional variable $x_C$. A relation of $C$ with inputs $A$, outputs $B$ and
+the independent subtasks $\ind{C_i}{X_i}{Y_i}$ is read as
+\[
+  \textstyle\Box\Bigl(\bigwedge_i \Box\bigl(\bigwedge (X_i)_{C_i} \to \bigwedge (Y_i)_{C_i}\bigr)
+  \to \bigwedge A_C \to \bigwedge B_C\Bigr) .
+\]
+The inner box says that $Y_i$ follows from $X_i$ by necessity, so not only because
+of what happens to hold where the subtask is used. $\Box\hat L$ stands for these formulas
+for all relations of all contexts, and $\vdash_{\mathrm{S4}}$ for natural deduction in classical S4
+(\lean{Modal.S4}).
+
+\begin{theorem}[\lean{solvable\_iff\_s4}, \lean{solvable\_iff\_total}]\label{thm:s4}
+For a system without dependent subtasks, the following are equivalent:
+\begin{enumerate}
+\item $\ind{C}{X}{Y}$ is solvable;
+\item $\Box\hat L \vdash_{\mathrm{S4}} \bigwedge X_C \to \bigwedge Y_C$;
+\item $\bigwedge X_C \to \bigwedge Y_C$ holds in every world in which $\Box\hat L$ holds, in all
+  Kripke models in which every world is possible in every other.
+\end{enumerate}
+\end{theorem}
+
+S5 is sound for the models in (3), so these specifications cannot tell S4 and S5 apart. From (1) to
+(2), a derivation is translated rule by rule, and (2) implies (3) as S4 is sound for its
+models. For the step from (3) to (1) there is one model that refutes everything unsolvable
+(\lean{System.kripke}). It has a world for each context $C$ and each list $\Gamma$ of its attributes, in which $x_C$
+holds if $\Gamma \vdash_C x$, and $x_{C'}$ for another context $C'$ holds if
+$\emptyset \vdash_{C'} x$.
+
+In PRIZ, independence is weaker: a body can use what is computed at the top level, but not
+the inputs of the subtasks around it~\cite[p.~19]{MatskinTyugu2001}. As we read this, it is the case of a
+single context that all subtasks refer to, with the given attributes written as relations
+without inputs.
+
 \section{The Lean development}
 
-The development has about 2\,500 lines. Specifications, derivability, plans, their
+The development has about 3\,300 lines. Specifications, derivability, plans, their
 execution and the checker (\lean{SSP/Core}) take 300 of them. It uses Lean 4.37.1 and no other libraries. The main
 theorems depend only on the standard axioms of Lean (propositional extensionality,
 choice and quotient soundness). Continuous integration checks this for each change, and
@@ -407,7 +519,8 @@ Both checkers give the same answer for every specification and plan whose attrib
 natural numbers.
 \end{theorem}
 
-So everything above holds for the fast checker too. It checks the largest plan we have,
+So everything above holds for the fast checker too, also when it checks the plans of a
+program (\lean{Fast.Checked}). It checks the largest plan we have,
 with 1\,143 steps, in under 0.2 seconds, including reading the file.
 
 \section{Checking the plans of CoCoViLa}\label{sec:cocovila}
@@ -445,14 +558,15 @@ the goal can be computed. It waits 10 seconds for the answer.
 \caption{Checking a plan. Only the shaded part is proved.}\label{fig:setup}
 \end{figure}
 
-The export takes care of what the formalization does not have:
+The export and the import prepare the plans for the checker:
 \begin{itemize}
 \item An \emph{alias}, a name for a tuple of attributes, has no value of its own and is
   replaced by its elements.
 \item A default value that the scheme overrides is left out, as otherwise two relations
   would give the attribute different values.
-\item An \emph{independent subtask} $[C \vdash x \to y]$, which is solved in the context of a
-  class $C$ alone, becomes a separate problem.
+\item An independent subtask becomes a problem of its own, to which the relations that need it
+  refer. \lean{ssp-check} builds a program from these plans and that of the main problem,
+  and accepts a plan only if those of the independent subtasks it relies on are accepted.
 \item The planner does not say what a body captures. The import takes as captures what the
   body reads before computing it.
 \end{itemize}
@@ -463,7 +577,7 @@ plan than the one that runs.
 
 Before writing the definitions, we asked what $\sub{x}{y}$ should mean if $x$ already has a
 value outside, and compared the answer with what the planner did. This led to several bug
-reports. Two of them are about the plans formalized here, and are fixed:\footnote{\url{https://github.com/CoCoViLa/CoCoViLa/pull/153}}
+reports. Two of them are about the values that a plan uses and the steps it needs, and are fixed:\footnote{\url{https://github.com/CoCoViLa/CoCoViLa/pull/153}}
 \begin{description}
 \item[Outdated values.] This is example~\eqref{eq:ex}, with $x = 3$ set in
   the scheme and exported as a relation.\issuenote{144} The proved checker rejects the plan that the Java
@@ -480,10 +594,12 @@ The first bug gave wrong results without any message. The fix costs little: plan
 slowest scheme takes about 6\,\% longer, and for two other large schemes we saw no clear
 difference.
 
-Three more bugs were in the handling of independent subtasks, which are not part of the
-formalization: the planner failed when it reused one,\issuenote{145} took a solvable one for
+Three more bugs were in the handling of independent subtasks: the planner failed when it reused one,\issuenote{145} took a solvable one for
 unsolvable,\issuenote{146} and mixed up two with the same variables.\issuenote{147} They
-are fixed too.\footnote{\url{https://github.com/CoCoViLa/CoCoViLa/pull/156}}
+are fixed too.\footnote{\url{https://github.com/CoCoViLa/CoCoViLa/pull/156}} The definitions of
+Section~\ref{sec:indep} raised two more questions, and CoCoViLa fails on both: synthesis crashes
+if a class uses itself as the context of a subtask,\issuenote{157} and a relation that
+lists the same independent subtask twice gives a program that does not compile.\issuenote{158}
 
 The formalization also helped to see what is \emph{not} a bug. Two further reports turned
 out to describe intended behaviour: additional outputs of type \lean{void}, which express
@@ -531,7 +647,7 @@ so the planner misses it. For the two larger ones it reaches no answer in 10 sec
 
 Real schemes did not show the bug, so we also compared the planner before and after the fix on
 40\,000 random specifications. They have 4 to 7 attributes and 3 to 8 relations with up
-to two subtasks each. Half of them have aliases. They are divided equally between five
+to two dependent subtasks each, and no independent ones. Half of them have aliases. They are divided equally between five
 settings of the planner. Both versions got the same specifications.
 
 \begin{table}[ht]
@@ -583,10 +699,10 @@ that a subtask was called with, by a relation needed for nothing else. The check
 its plans, as in the formalization the input keeps its value. The mistake was found in a
 code review. It had the same cause as the unneeded steps in Section~\ref{sec:bugs} and was fixed together with it.
 
-\paragraph{Independent subtasks.}
-They are checked as separate problems, but are not part of the formalization. Their logic
-is related to the modal logic S4~\cite{MintsTyugu1990}, and formalizing it is the natural
-next step.
+\paragraph{Logic for both kinds of subtasks.}
+The theorems about plans and programs allow both kinds of subtasks in one specification. The two
+correspondences with logic do not: Theorem~\ref{thm:complete} is about dependent subtasks
+only, and Theorem~\ref{thm:s4} about independent ones only.
 
 \section{Related work}
 
@@ -633,7 +749,7 @@ answer is a small condition on what a body may capture. It keeps every solvable 
 solvable, it can be checked quickly, and it showed a mistake in a planner that had been in
 use for years.
 
-Next steps are independent subtasks, a notion of model that covers given values which
+Next steps are a logic for specifications with both kinds of subtasks, a notion of model that covers given values which
 override relations and updates of values, and a planner that uses the search of
 Section~\ref{sec:theorems} and needs no depth limit.
 
