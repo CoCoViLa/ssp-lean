@@ -501,6 +501,19 @@ the inputs of the subtasks around it~\cite[p.~19]{MatskinTyugu2001}. As we read 
 single context that all subtasks refer to, with the given attributes written as relations
 without inputs.
 
+\paragraph{Recursion.}
+A plan can only use subtasks that were solved before it, so our programs are not recursive. In a
+context $C$, the relation $n,\ \ind{C}{n}{r} \to r$ would be the natural way to write a method that solves a problem with the help
+of the same problem for a smaller input. With $A$ for $n_C \to r_C$, it is read as
+$\Box(\Box A \to A)$. But $\Box A \to A$ holds in S4 for every formula $A$, so the relation says
+nothing. For the same reason, a rule that concludes $A$ from $\Box A \to A$ would make every
+problem solvable. What is missing is that the input gets smaller, which our specifications cannot express.
+PRIZ had a separate strategy for recursive programs, formalized by syntactic restrictions on a system
+in which every formula is derivable; such programs can be
+partial~\cite[pp.~180--181]{MintsTyugu1990}. The programs of Theorem~\ref{thm:programs} are total
+if the methods are. In CoCoViLa a method can still call the planner for its own class when the program
+runs~\cite[p.~75]{Grigorenko2010}. We do not check such calls.
+
 \section{The Lean development}
 
 The development has about 3\,300 lines. Specifications, derivability, plans, their
@@ -597,9 +610,10 @@ difference.
 Three more bugs were in the handling of independent subtasks: the planner failed when it reused one,\issuenote{145} took a solvable one for
 unsolvable,\issuenote{146} and mixed up two with the same variables.\issuenote{147} They
 are fixed too.\footnote{\url{https://github.com/CoCoViLa/CoCoViLa/pull/156}} The definitions of
-Section~\ref{sec:indep} raised two more questions, and CoCoViLa fails on both: synthesis crashes
-if a class uses itself as the context of a subtask,\issuenote{157} and a relation that
-lists the same independent subtask twice gives a program that does not compile.\issuenote{158}
+Section~\ref{sec:indep} raised two more questions. Synthesis crashed if a class used itself as
+the context of a subtask.\issuenote{157} CoCoViLa now refuses such specifications with a message,
+although some of them have a solution by our rules. If a relation lists the same independent
+subtask twice, the program still passes it to the method only once and does not compile.\issuenote{158}
 
 The formalization also helped to see what is \emph{not} a bug. Two further reports turned
 out to describe intended behaviour: additional outputs of type \lean{void}, which express
