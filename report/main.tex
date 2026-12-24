@@ -553,7 +553,11 @@ Table~\ref{tab:random} shows the results. In 1.3\,\% of the plans of the old pla
 body captures a value that depends on an input of its subtask. In five cases, the fixed planner does
 not solve a goal that can be computed. The old planner reported these goals as computed, but
 all five of its plans are rejected.
-\todo{publish the generator with the seeds, or drop this subsection}
+
+The generator is part of CoCoViLa's tests\footnote{\lean{RandomPlansTest} in
+\url{https://github.com/CoCoViLa/CoCoViLa}} and uses fixed seeds, so the experiment can be
+repeated. The planner before the fix is that of commit \lean{1417e76}, and the fix is commit
+\lean{6b27df2}.
 
 \section{Limits}\label{sec:limits}
 
