@@ -139,7 +139,7 @@ def AllRight (M : String → Family V α) : List (IndepSubtask V) → List (Fn �
 be right for all valuations of its context, whatever the values outside are. -/
 def IsModelIn (I : Methods V α) (L : System V) (M : String → Family V α) : Prop :=
   ∀ C G τ, M C G τ → ∀ r ∈ L.spec C, ∀ hs, AllRight M r.indep hs →
-    ∀ fs, Realizes (M C) G τ r.subs fs → I C r hs fs (r.ins.map τ) = some (r.outs.map τ)
+    ∀ fs, Realizes (M C) G τ r.subs fs → Gives G τ r.outs (I C r hs fs (r.ins.map τ))
 
 omit [DecidableEq V] in
 theorem allRight_map {M : String → Family V α} {f : IndepSubtask V → Fn α} :

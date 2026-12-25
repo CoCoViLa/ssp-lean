@@ -1,0 +1,8 @@
+#!/bin/sh
+# Makes report/out/main.pdf with TeX Live 2025, the version arXiv uses.
+set -eu
+root=$(cd "$(dirname "$0")/.." && pwd)
+mkdir -p "$root/report/out"
+exec docker run --rm --network none -u "$(id -u):$(id -g)" -e HOME=/tmp -e BIBINPUTS=/src/papers: \
+  -v "$root":/src -w /src/report texlive/texlive:TL2025-historic \
+  latexmk -pdf -interaction=nonstopmode -halt-on-error -outdir=out main.tex

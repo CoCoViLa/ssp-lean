@@ -91,6 +91,7 @@ def M : String → Family A Nat
 
 theorem isModel : IsModelIn I L M := by
   intro C G τ hτ rel hrel hs hhs fs hfs
+  apply gives_map
   by_cases hC : C = "C"
   · subst hC
     obtain ⟨_, hy, hz⟩ := hτ

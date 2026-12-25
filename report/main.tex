@@ -1,0 +1,877 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{lmodern,microtype}
+\usepackage[margin=2.6cm]{geometry}
+\usepackage{amsmath,amssymb,amsthm,mathtools}
+\usepackage{booktabs,xcolor,listings,tikz}
+\usetikzlibrary{positioning,arrows.meta}
+\usepackage[numbers,sort&compress]{natbib}
+\usepackage[hidelinks]{hyperref}
+
+\newtheorem{theorem}{Theorem}
+\newtheorem{definition}{Definition}
+\theoremstyle{definition}
+\newtheorem{example}{Example}
+
+\newcommand{\lean}[1]{\texttt{#1}}
+\newcommand{\sub}[2]{[#1 \to #2]}
+\newcommand{\ind}[3]{[#1 \vdash #2 \to #3]}
+\newcommand{\rel}[3]{#1 \to #2\;\{#3\}}
+\newcommand{\Der}[2]{#1 \vdash_S #2}
+\newcommand{\todo}[1]{\textcolor{red}{[TODO: #1]}}
+\newcommand{\issuenote}[1]{\footnote{\url{https://github.com/CoCoViLa/CoCoViLa/issues/#1}}}
+\lstset{basicstyle=\small\ttfamily,columns=fullflexible,keepspaces=true,
+  frame=single,framerule=0.3pt,xleftmargin=1em,xrightmargin=1em}
+
+\title{Structural Synthesis of Programs with Subtasks in Lean:\\
+  A Verified Checker for the Plans of CoCoViLa}
+\author{Pavel Grigorenko\\[2pt]
+  \normalsize Tallinn University of Technology (TalTech) and Unicity Labs\\
+  \normalsize\href{mailto:pavelg@cs.ioc.ee}{\texttt{pavelg@cs.ioc.ee}}}
+\date{Draft, December 2026}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+Structural synthesis of programs (SSP) builds a program from a specification of
+what can be computed from what. Its logical basis is well understood: the
+synthesis rules derive exactly what intuitionistic propositional logic derives.
+That result says which goals can be computed. It does not say that a plan
+computes the right values when a \emph{subtask}, a program passed to a method as
+an argument, has an input that already has a value outside. We formalize SSP
+with subtasks in Lean~4, define when a plan may use an outer value, and prove
+that a plan checker is sound, that a search is complete, and that every goal the
+synthesis rules derive has a plan that keeps to this restriction. We also give a machine-checked
+proof of the correspondence with intuitionistic logic. The
+results on plans extend to \emph{independent subtasks}, which are solved in the context of a
+class of their own. For specifications that have only these, the rules derive what the modal
+logic S4 derives, and S5 gives the same. The checker is applied to
+plans made by the Java planner of the CoCoViLa system. Working out the meaning of
+subtasks exposed a bug in that planner, which reused outdated values; the checker
+rejects its plan and was used to test the fix. After the fix, all plans for 66
+schemes from public packages are accepted. Of the plans for 40\,000 random specifications,
+127 are still rejected, most of them because of a deeper form of the same bug. We also ran the
+generated programs for these specifications. All 25\,229 that set no attribute twice in the same body compute
+the values that the formalization gives.
+\end{abstract}
+
+\section{Introduction}
+
+In structural synthesis of programs~\cite{MintsTyugu1982Justification,MintsTyugu1990}
+a specification lists dependencies between attributes. The relation
+$\rel{a,b}{c}{f}$ says that the method $f$ computes $c$ from $a$ and $b$. A
+planner finds which methods to run, and in which order, to get from the given
+attributes to the goals. What the methods do is not part of the specification.
+
+The method gets its power from \emph{subtasks}. The relation
+$\rel{\sub{x}{y},\,a}{b}{g}$ says that $g$ computes $b$ from $a$ if it is also
+given a program that computes $y$ from $x$. The planner has to build that
+program, the \emph{body} of the subtask, and $g$ can call it as often as it
+likes, with any arguments. Loops, branching and numeric integration are expressed
+in this way. The classical example is the double
+integral~\cite[Sections~3.2 and~4]{MintsTyugu1982Justification}:
+\[
+  \rel{x,y}{z}{g} \qquad
+  \rel{\sub{x}{z},\,b}{w}{\mathit{integrate}} \qquad
+  \rel{\sub{y}{w},\,a}{s}{\mathit{integrate}}
+\]
+The goal is to compute $s$ from $a$ and $b$. The plan is one application of
+$\mathit{integrate}$\footnote{It integrates the function it is given from 0 to its
+argument. The original paper calls it $\mathit{simps}$.}, whose body is another one, whose body in turn calls $g$. The
+innermost body uses $y$, an input of the body around it.
+
+SSP was the basis of the PRIZ system~\cite{MintsTyugu1990}, and is used today in
+CoCoViLa~\cite{GrigorenkoSaabasTyugu2005,Grigorenko2010}, where specifications are
+drawn as diagrams of components and the synthesized program is Java code.
+
+\paragraph{The problem.}
+Consider two relations, where $\mathit{sq}$ squares its argument and
+$\mathit{at10}$ calls its subtask with the argument 10:
+\begin{equation}\label{eq:ex}
+  \rel{x}{y}{\mathit{sq}} \qquad \rel{\sub{x}{y}}{r}{\mathit{at10}}
+\end{equation}
+Let $x$ be 3. Then $y = 9$, and $r$ should be $10^2 = 100$. But when the planner
+gets to the second relation, $y$ is already known. The logic is satisfied:
+$y$ is derivable, so it is also derivable from $x$, and the body of the subtask
+may be empty. Such a body ignores its argument and returns 9.
+
+This is not a slip of one implementation. That a computation and its subcomputation can
+clash over the same variables was seen early: Tyugu~\cite[p.~192]{Tyugu1991} proposed to
+run a subcomputation on a copy of the schema, with an assignment that copies the outer
+value for each variable except its inputs. But $y$ is not an input, so its outer value can
+still be used, although it was computed \emph{from} an input. The rule for relations with subtasks
+allows the output of a subtask to be computed without all of its
+inputs~\cite[p.~223]{MintsTyugu1982Justification}. For the example, this gives two derivations of
+$r$ from $x$, and the extraction of programs~\cite[Section~4]{MintsTyugu1982Justification}
+gives a different term for each: $\mathit{at10}(\lambda u.\,\mathit{sq}(u))$ and
+$\mathit{at10}(\lambda u.\,\mathit{sq}(x))$. A description of synthesis
+strategies says that the proof of a subtask can use all variables derived so
+far~\cite[p.~18]{MatskinTyugu2001}, and the planning algorithm on which
+CoCoViLa's planner is based starts a subtask with everything computed
+outside~\cite[Algorithm~4.2]{Grigorenko2010}. Until 2026, CoCoViLa gave 9 for the
+example above.
+
+\paragraph{Contributions.}
+\begin{itemize}
+\item A formalization in Lean~4~\cite{MouraUllrich2021} of specifications with
+  subtasks, plans and their execution, with a rule that says which outer values a
+  body may use (Section~\ref{sec:formal}).
+\item Machine-checked proofs that the plan checker is sound, that accepted plans run if
+  the methods return results, that they compute the values of any valuation of a model that
+  the given values belong to, that a search which needs no depth limit from the user is
+  complete, and that the new rule does not make any solvable problem unsolvable
+  (Section~\ref{sec:theorems}).
+\item A machine-checked proof that SSP derives what intuitionistic propositional
+  logic derives, in both directions (Section~\ref{sec:logic}).
+\item An extension of the results on plans to independent subtasks, and a machine-checked proof
+  that for specifications which have only these, the rules derive the same as S4 and S5
+  (Section~\ref{sec:indep}).
+\item A checker for plans exported from CoCoViLa, bugs found in its
+  planner, results for real schemes and random specifications, and a comparison with
+  what the generated programs compute (Section~\ref{sec:cocovila}).
+\end{itemize}
+
+The proofs and the checker are open source at
+\url{https://github.com/CoCoViLa/ssp-lean}, and CoCoViLa with the export of plans at
+\url{https://github.com/CoCoViLa/CoCoViLa}. Names in \lean{typewriter} are those
+of the Lean development.
+
+\section{Formalization}\label{sec:formal}
+
+\subsection{Specifications and derivability}
+
+Attributes are elements of any type with decidable equality. We use set notation for
+lists of attributes where only membership matters. The order matters for the arguments and
+results of methods and subtasks. Independent subtasks are added in Section~\ref{sec:indep};
+until then, a subtask is one whose body can use values from outside.
+
+\begin{definition}[\lean{Rel}, \lean{Spec}]
+A \emph{subtask} $\sub{X}{Y}$ is a pair of lists of attributes. A \emph{relation}
+\[ r = \rel{\sub{X_1}{Y_1},\dots,\sub{X_n}{Y_n},\,A}{B}{f} \]
+has a list of subtasks, inputs $A$, outputs $B$ and a method name $f$. A
+\emph{specification} $S$ is a finite list of relations.
+\end{definition}
+
+A relation can have several outputs, and a subtask several inputs and outputs, as
+in the attribute models of~\cite{Grigorenko2010}. In
+\cite{MintsTyugu1982Justification} a formula has one output, which is no
+restriction for derivability.
+
+\begin{definition}[\lean{Derives}]\label{def:der}
+$\Der{\Gamma}{v}$, read ``$v$ can be computed from $\Gamma$'', is defined by two
+rules:
+\[
+  \frac{v \in \Gamma}{\Der{\Gamma}{v}}
+  \qquad
+  \frac{\begin{array}{c}
+    r \in S \qquad b \in B \qquad \Der{\Gamma}{a} \text{ for all } a \in A\\
+    \Der{X_i \cup \Gamma}{y} \text{ for all } i \text{ and all } y \in Y_i
+  \end{array}}{\Der{\Gamma}{b}}
+\]
+where $r = \rel{\sub{X_1}{Y_1},\dots,\sub{X_n}{Y_n},\,A}{B}{f}$.
+\end{definition}
+
+These are the structural synthesis rules without program terms. The premise for a
+subtask is its solvability in the state $\Gamma$~\cite[Definition~4.9]{Grigorenko2010}.
+
+\subsection{Plans}
+
+A derivation says that a goal can be computed. A plan is a program that does it.
+The difference matters here, so plans are defined separately.
+
+\begin{definition}[\lean{Plan}, \lean{Bodies}]
+A \emph{plan} is a finite sequence of steps. A step is a relation with a list of
+\emph{bodies}, meant to be one for each of its subtasks. A body is a plan together with a
+list $K$ of \emph{captures}: the outer attributes it may read, besides the inputs of its
+subtask.
+\end{definition}
+
+Captures are what we add to the usual notion. They make explicit where a body gets
+its values from.
+
+\begin{definition}[\lean{eval}]\label{def:eval}
+A \emph{store} gives values to some attributes. A step reads the inputs of its
+relation from the store, calls the method with these values and with one function
+for each subtask, and gives the results to those outputs that have no value yet.
+The function for the subtask $\sub{X}{Y}$ with the body $(K, p)$ takes values for
+$X$, runs $p$ in a new store that has these values for $X$ and the outer values
+for the captures not in $X$, and returns the values of $Y$. A run fails if
+an attribute without a value is read, or if a method fails. If the run of a body fails, the
+method that called it is told so, and may still return a result.
+\end{definition}
+
+An attribute keeps its first value. This differs from the generated Java code,
+which assigns again; Section~\ref{sec:limits} says what follows from this.
+
+\subsection{The checker}
+
+The checker follows a plan and keeps, for each known attribute $v$, a set
+$D(v)$ of attributes that its value depends on. For a given attribute,
+$D(v) = \{v\}$. A step gives each new output $b$ the set
+\[
+  D(b) = \{b\} \cup N \cup \textstyle\bigcup \{\,D(v) \mid v \in A \cup K'\,\},
+\]
+where $K'$ are the captures of all its bodies, without the inputs of their own
+subtasks, and $N$ are all outputs of the steps in its bodies, also in nested bodies. Both matter.
+In
+\[
+  \rel{u,x}{v}{p} \qquad \rel{\sub{u}{v}}{r}{m} \qquad \rel{r}{y}{n} \qquad
+  \rel{\sub{x}{y}}{q}{k}
+\]
+the second relation has no inputs, but $r$ depends on $x$, as the body of its
+subtask captures $x$. In
+\begin{equation}\label{eq:deep}
+  \rel{n}{t}{\mathit{twice}} \qquad \rel{\sub{n}{t}}{s}{\mathit{sum}} \qquad
+  \rel{\sub{t}{s}}{r}{\mathit{at10}}
+\end{equation}
+$s$ depends on $t$, as the body of its subtask computes $t$. In the body for $\sub{t}{s}$, $t$
+is given, and $s$ is another sum.
+
+\begin{definition}[\lean{check}, \lean{accepts}]\label{def:check}
+Let $G$ be the given attributes. A step is allowed if its relation is in $S$, its inputs are
+known, and it has exactly one body for each subtask $\sub{X}{Y}$, such that
+\begin{enumerate}
+\item every capture $v \notin X$ is known and
+  $D(v) \cap X = \emptyset$;
+\item all steps of the body are allowed with $X \cup G$ as given attributes, starting with
+  $D(x) = \{x\}$ for $x \in X$ and the outer $D(v)$ for the captures $v \notin X$;
+\item all of $Y$ is known at the end of the body.
+\end{enumerate}
+After the step, its outputs are known, except those in $G$ that were not known before. A plan is
+\emph{accepted} for $G$ and goals if all steps are allowed and the goals are known at the end.
+\end{definition}
+
+Condition 1 is the rule that was missing. A value that depends on an input of the
+subtask may be outdated in the body and has to be computed again there. The condition is
+about dependence only: the value of a method that ignores its argument is rejected too. For
+example~\eqref{eq:ex}, the plan with an empty body that captures $y$ is rejected,
+as $D(y) = \{x, y\}$. The plan whose body applies $\mathit{sq}$ again is accepted.
+
+The exception for outputs in $G$ matters only in bodies, where an attribute can be given outside
+but not captured. A given value counts, so a body that needs it must capture it, and cannot use a value that it computes
+for the attribute. Take
+\[
+  \rel{a}{w}{f} \qquad \rel{w}{b}{g} \qquad \rel{\sub{a}{b}}{r}{m}
+\]
+with $w$ given. A body that captures $w$ and one that computes $w$ from $a$ return different values
+of $b$ in general. Only the first is accepted.
+
+\section{Results}\label{sec:theorems}
+
+\subsection{Accepted plans}
+
+\begin{theorem}[\lean{accepts\_sound}]
+If a plan is accepted for $G$ and a set of goals, then $\Der{G}{g}$ for each
+goal~$g$.
+\end{theorem}
+
+An interpretation gives each relation a method, an arbitrary function. So a method has no side
+effects, and may be called again to compute a value again. An interpretation is
+\emph{total} if every method, called with the right number of arguments, returns the right
+number of results, provided that the functions passed to it do so as well.
+
+\begin{theorem}[\lean{accepts\_runs}]
+Under a total interpretation, an accepted plan runs to the end, and each goal has a
+value.
+\end{theorem}
+
+It remains to say that the values are right. One valuation of the attributes is not
+enough for this, as in a body the inputs of a subtask take other values than
+outside. So a model has a set of valuations for each list of given attributes.
+
+\begin{definition}[\lean{Realizes}, \lean{IsModel}]
+Let $M$ map each list $G$ of attributes to a set $M(G)$ of valuations. We write $XG$ for the
+concatenation of lists. We say that the result of a method is
+\emph{right} for $\tau \in M(G)$ if the method does not fail and gives the value $\tau(b)$ to each output
+$b \notin G$ of its relation. A function
+$h$ \emph{realizes} $\sub{X}{Y}$ for $\tau \in M(G)$ if
+$h(\tau'(X)) = \tau'(Y)$ for all $\tau' \in M(XG)$ that agree with $\tau$ on
+$G \setminus X$. $M$ is a \emph{model} of $S$ if for all $G$, all $\tau \in M(G)$
+and all relations of $S$ as above,
+\[
+  f\bigl(h_1,\dots,h_n,\tau(A)\bigr) \text{ is right for } \tau
+  \quad\text{whenever each } h_i \text{ realizes } \sub{X_i}{Y_i} \text{ for } \tau .
+\]
+\end{definition}
+
+So a relation says nothing about its outputs that are given. In particular, the input of a
+subtask need not have the value in the body that a relation computes for it outside.
+
+This follows the reading of~\cite[Section~4]{MintsTyugu1982Justification}, where a
+function realizes an implication if it maps right values to right values.
+
+\begin{theorem}[\lean{accepts\_correct}]\label{thm:correct}
+Let $M$ be a model of $S$ and $\tau \in M(G)$. An accepted plan, run with the values
+$\tau(G)$, gives each goal $g$ the value $\tau(g)$.
+\end{theorem}
+
+The proof keeps an invariant for each known attribute $v$: its value is $\tau(v)$, and every
+valuation $\tau' \in M(G')$ has the same value for $v$ if, of the attributes in $D(v)$, the same are given
+in $G'$ as in $G$, with the same values. When a body is entered with new values for $X$, the values given outside $X$ stay the same. By condition~1 of
+Definition~\ref{def:check}, $D(v)$ has no element of $X$ if $v$ is captured, so its value is still right.
+The set $N$ is needed for a value that was computed with a body: it could be another one if an
+attribute that this body computes were given.
+
+\begin{theorem}[\lean{accepts\_agree}]
+If $S$ has a model $M$ and $\tau \in M(G)$, then any two accepted plans, run with the
+values $\tau(G)$, give each goal the same value.
+\end{theorem}
+
+So, under these conditions, it does not matter which of several relations for the same
+attribute a planner chooses.
+
+\paragraph{What a model rules out.}
+Theorem~\ref{thm:correct} needs a valuation in $M(G)$. In example~\eqref{eq:ex} we said that
+$x$ is 3. This can be a \emph{given} value or come from a \emph{relation} $\rel{}{x}{3}$. In both
+cases there is a model with such a valuation, so every accepted plan gives 100
+(\lean{always\_100}, \lean{always\_100\textsubscript{3}}). The second case is that of real schemes, where
+most values are set by relations. If relations also had to agree with given values, the second case
+would have no such valuation: $x$ would be 3 in the body too, while $\mathit{at10}$ calls it with 10.
+
+There can still be no such valuation, for example if two relations require different values for an attribute
+that is not given. Then the theorem says nothing.
+
+The condition on captures is sufficient for right values, not necessary: it is about dependence, and a
+value that depends on an input may still be the same. We have no theorem that says when a rejected plan
+gives a wrong value, but we measured it (Section~\ref{sec:random}).
+
+\subsection{Search}
+
+The search applies relations as long as they compute something new. For a subtask
+$\sub{X}{Y}$ in a state with the given attributes $G$ there are two cases:
+\begin{itemize}
+\item If $X \subseteq G$, no nested search is needed. The body can compute what
+  the plan so far computes, and that plan becomes the body.
+\item Otherwise, a body is searched for with $X \cup G$ as given attributes. This set is
+  larger than $G$, and a specification has finitely many attributes, so the nesting ends.
+\end{itemize}
+Bodies capture only given attributes and compute everything else again.
+
+\begin{theorem}[\lean{solve\_accepts}, \lean{solve\_complete}]
+Every plan found by the search is accepted. If all goals can be computed, the search
+finds a plan.
+\end{theorem}
+
+The depth that is sufficient follows from the specification, so the user has no limit to
+set. The planner of CoCoViLa does not allow a subtask to be repeated in a branch of the
+search, or else needs a limit on the depth~\cite[Section~6.5]{Grigorenko2010}. Some problems need such nesting. An example is
+\[
+  \rel{\sub{x}{y}}{b}{r} \quad \rel{\sub{u}{v},x}{w}{s} \quad
+  \rel{b}{v}{} \quad \rel{w}{y}{} \quad \rel{u}{y}{}
+\]
+where $b$ can be computed only by using $r$ inside $s$ inside $r$.
+
+\begin{theorem}[\lean{derivable\_iff\_accepted}]\label{thm:nothinglost}
+All goals can be computed from $G$ if and only if there is an accepted plan for them.
+\end{theorem}
+
+So the restriction on captures excludes some plans, but makes no problem unsolvable. This is about
+the rules. A planner that limits the nesting can still miss a goal (Section~\ref{sec:cocovila}).
+
+The price is that values are computed again in bodies, and bodies are copies of parts of the plan. So
+a plan can grow exponentially with the nesting, and the search is meant to be proved, not to replace a planner.
+
+\subsection{Goals that cannot be computed}
+
+If a goal cannot be computed, there is a reason that can be checked without a search: a
+finite Kripke model. A world is a set of attributes, and worlds are ordered by inclusion.
+
+\begin{definition}[\lean{Closed}, \lean{Refutes}]
+Let $W$ be a finite list of sets of attributes. $w \in W$ is \emph{closed} if for each
+relation of $S$ the following holds: if $A \subseteq w$ and, for each $i$, all
+$w' \in W$ with $w \cup X_i \subseteq w'$ contain $Y_i$, then $B \subseteq w$. $W$
+\emph{refutes} the goal $g$ from $G$ if all its worlds are closed and one of them
+contains $G$ but not $g$.
+\end{definition}
+
+\begin{theorem}[\lean{Refutes.not\_derives}, \lean{exists\_refutes}]
+$g$ cannot be computed from $G$ if and only if some $W$ refutes it.
+\end{theorem}
+
+Without the last relation of the example above, $b$ cannot be computed, and the worlds
+$\emptyset$, $\{x\}$ and $\{x,u\}$ show it.
+
+\section{Intuitionistic logic}\label{sec:logic}
+
+A relation can be read as the formula
+\[
+  \textstyle\bigwedge_i \bigl(\bigwedge X_i \to \bigwedge Y_i\bigr) \to
+  \bigwedge A \to \bigwedge B .
+\]
+We write $\hat S$ for the formulas of all relations of $S$, and $\vdash$ for natural
+deduction in intuitionistic propositional logic with $\top$, $\bot$, $\land$, $\lor$ and
+$\to$ (\lean{Entails}).
+
+\begin{theorem}[\lean{derives\_iff\_entails}]\label{thm:complete}
+All goals $g_1,\dots,g_k$ can be computed from $G$ if and only if
+$\hat S \vdash \bigwedge G \to g_1 \land \dots \land g_k$.
+\end{theorem}
+
+Without program terms and for relations with several outputs, this combines the soundness
+of the rules with their completeness, Theorem~2 of~\cite{MintsTyugu1982Justification}. The
+equivalence is Theorem~1 of~\cite{MintsTyugu1982Completeness}. The original proof
+transforms natural deductions into a normal form. Ours is semantic and short: natural
+deduction is sound for Kripke models, and a goal that the rules do not derive has a
+refutation, which is such a model.
+
+In the other direction, any formula can be written as a specification.
+
+\begin{theorem}[\lean{entails\_iff\_derives}]
+For all formulas $\Gamma$ and $A$ there is a specification $S$, whose attributes are
+the subformulas of $\Gamma$ and $A$, such that $\Gamma \vdash A$ if and only if
+$\Der{\Gamma}{A}$.
+\end{theorem}
+
+This corresponds to Theorem~1 of~\cite{MintsTyugu1982Justification}. As there, a
+disjunction is eliminated by relations
+$\sub{A}{Z},\ \sub{B}{Z},\ A \lor B \to Z$, one for each attribute $Z$. The other
+connectives, and the introduction of a disjunction, follow the rules of natural deduction. Together with the
+search this gives a verified decision procedure for intuitionistic propositional logic.
+We do not claim that it is fast: the problem is PSPACE-complete~\cite{Statman1979}.
+
+\section{Independent subtasks}\label{sec:indep}
+
+A subtask can be solved with the help of what is known around it, which makes planning hard.
+Independent subtasks were introduced in PRIZ, in a weaker form described below, to make the
+search faster~\cite[p.~180]{MintsTyugu1990}. Here an \emph{independent subtask}
+$\ind{C}{X}{Y}$ names a context $C$, in CoCoViLa a class. It has to be solved with the
+relations of $C$ alone, from $X$ alone. This form is that of the NUT system~\cite[Section~5.2]{MatskinTyugu2001} and of
+CoCoViLa~\cite[Section~6.4]{Grigorenko2010}. We call the subtasks of the previous sections
+\emph{dependent}.
+
+\subsection{Contexts and programs}
+
+A \emph{system} is a finite list of named contexts, each with a specification. Contexts
+have separate attributes. A relation can now have independent subtasks too, and their
+contexts may be any of the system, also its own.
+
+\begin{definition}[\lean{DerivesIn}, \lean{System.Solvable}]
+$\Gamma \vdash_C v$, read ``$v$ can be computed from $\Gamma$ in $C$'', is defined for all
+contexts $C$ at once. The rules are those of Definition~\ref{def:der}, with the relations of
+$C$ for $S$ and one more premise:
+\[
+  X \vdash_{C'} y \quad \text{for all independent subtasks } \ind{C'}{X}{Y} \text{ of } r
+  \text{ and all } y \in Y .
+\]
+$\ind{C}{X}{Y}$ is \emph{solvable} if $X \vdash_C y$ for all $y \in Y$.
+\end{definition}
+
+Neither $\Gamma$ nor the calling context appears in the new premise. So the main problem has
+the same form as an independent subtask: compute the goals from the given attributes in
+the context of the main class. There is only one kind of problem.
+
+\begin{definition}[\lean{Program}, \lean{Program.ok}]
+A \emph{program} is a sequence of independent subtasks, each with a plan. It is
+\emph{accepted} if each plan is accepted, in the sense of Definition~\ref{def:check}, for
+the relations of its context whose independent subtasks occur earlier in the sequence.
+\end{definition}
+
+The order rules out circular solutions, while contexts may refer to each other in any way. The
+plan of a solved subtask gives a fixed function. When a program runs, each method gets the
+functions of its independent subtasks, besides those for its dependent ones. So, once
+these subtasks are solved, a relation is an ordinary relation with an ordinary method, and the theorems
+of Section~\ref{sec:theorems} apply to each plan without new proofs about plans.
+
+For a model, each context $C$ has its own family $M_C$. A function $h$ is \emph{right} for
+$\ind{C}{X}{Y}$ if $h(\tau(X)) = \tau(Y)$ for all $\tau \in M_C(X)$. Unlike for a dependent
+subtask, $\tau$ need not agree with anything outside. The family $(M_C)$ is a model if in each
+context the methods give the right outputs, whenever the functions for dependent subtasks
+realize them and those for independent subtasks are right (\lean{IsModelIn}).
+
+\begin{theorem}[\lean{ok\_sound}, \lean{ok\_runs}, \lean{ok\_correct}, \lean{ok\_agree}]
+\label{thm:programs}
+Every subtask in an accepted program is solvable. If the methods are total, so is the
+function that the program computes for it. If the system has a model, this function is
+right, and any two accepted programs give the same results for a subtask $\ind{C}{X}{Y}$ that
+both solve, on the values $\tau(X)$ for each $\tau \in M_C(X)$.
+\end{theorem}
+
+\begin{theorem}[\lean{System.solve\_ok}, \lean{System.solve\_complete}, \lean{System.solve\_nodup}]
+There is a search that finds an accepted program for every solvable problem. No
+subtask is planned twice in it.
+\end{theorem}
+
+The search goes through the independent subtasks of the system and solves what can be solved
+with those solved before, until nothing changes.
+
+\subsection{The modal logic S4}
+
+Mints and Tyugu report that planning with independent subtasks is complete for a fragment of
+S4~\cite[p.~180]{MintsTyugu1990}, a result of Mints~\cite{Mints1984}. We did not have access to
+that paper, so our statement and proof may differ from his.
+
+Take a system whose relations have no dependent subtasks. An attribute $x$ of the context
+$C$ becomes a propositional variable $x_C$. A relation of $C$ with inputs $A$, outputs $B$ and
+the independent subtasks $\ind{C_i}{X_i}{Y_i}$ is read as
+\[
+  \textstyle\Box\Bigl(\bigwedge_i \Box\bigl(\bigwedge (X_i)_{C_i} \to \bigwedge (Y_i)_{C_i}\bigr)
+  \to \bigwedge A_C \to \bigwedge B_C\Bigr) .
+\]
+The inner box says that $Y_i$ follows from $X_i$ by necessity, so not only because
+of what happens to hold where the subtask is used. $\Box\hat L$ stands for these formulas
+for all relations of all contexts, and $\vdash_{\mathrm{S4}}$ for natural deduction in classical S4
+(\lean{Modal.S4}).
+
+\begin{theorem}[\lean{solvable\_iff\_s4}, \lean{solvable\_iff\_total}]\label{thm:s4}
+For a system without dependent subtasks, the following are equivalent:
+\begin{enumerate}
+\item $\ind{C}{X}{Y}$ is solvable;
+\item $\Box\hat L \vdash_{\mathrm{S4}} \bigwedge X_C \to \bigwedge Y_C$;
+\item $\bigwedge X_C \to \bigwedge Y_C$ holds in every world in which $\Box\hat L$ holds, in all
+  Kripke models in which every world is possible in every other.
+\end{enumerate}
+\end{theorem}
+
+S5 is sound for the models in (3), so these specifications cannot tell S4 and S5 apart, and the
+theorem singles out neither. From (1) to
+(2), a derivation is translated rule by rule, and (2) implies (3) as S4 is sound for its
+models. For the step from (3) to (1) there is one model that refutes everything unsolvable
+(\lean{System.kripke}). It has a world for each context $C$ and each list $\Gamma$ of its attributes, in which $x_C$
+holds if $\Gamma \vdash_C x$, and $x_{C'}$ for another context $C'$ holds if
+$\emptyset \vdash_{C'} x$.
+
+In PRIZ, independence is weaker: a body can use what is computed at the top level, but not
+the inputs of the subtasks around it~\cite[p.~19]{MatskinTyugu2001}. As we read this, it is the case of a
+single context that all subtasks refer to, with the given attributes written as relations
+without inputs.
+
+\paragraph{Recursion.}
+A plan can only use subtasks that were solved before it, so our programs are not recursive. In a
+context $C$, the relation $n,\ \ind{C}{n}{r} \to r$ would be the natural way to write a method that solves a problem with the help
+of the same problem for a smaller input. With $A$ for $n_C \to r_C$, it is read as
+$\Box(\Box A \to A)$. But $\Box A \to A$ holds in S4 for every formula $A$, so the relation says
+nothing. For the same reason, a rule that concludes $A$ from $\Box A \to A$ would make every
+problem solvable. What is missing is that the input gets smaller, which our specifications cannot express.
+PRIZ had a separate strategy for recursive programs, formalized by syntactic restrictions on a system
+in which every formula is derivable; such programs can be
+partial~\cite[pp.~180--181]{MintsTyugu1990}. The programs of Theorem~\ref{thm:programs} are total
+if the methods are. In CoCoViLa a method can still call the planner for its own class when the program
+runs~\cite[p.~75]{Grigorenko2010}. We do not check such calls.
+
+\section{The Lean development}
+
+The development has about 3\,500 lines. Specifications, derivability, plans, their
+execution and the checker (\lean{SSP/Core}) take 300 of them. It uses Lean 4.37.1 and no other libraries. The main
+theorems depend only on the standard axioms of Lean (propositional extensionality,
+choice and quotient soundness). Continuous integration checks this for each change, and
+that no proof is unfinished.
+
+The checker of Definition~\ref{def:check} is written to be proved. Its contexts are
+functions, and its lists of dependences can grow exponentially with the length of a
+plan. For real plans there is a second one, in which attributes are numbers, contexts are
+hash maps, and a set of attributes is the bits of one number.
+
+\begin{theorem}[\lean{Fast.accepts\_eq}]
+Both checkers give the same answer for every specification and plan whose attributes are
+natural numbers.
+\end{theorem}
+
+So everything above holds for the fast checker too, also when it checks the plans of a
+program (\lean{Fast.Checked}). It checks the largest plan we have,
+with 1\,143 steps, in under 0.2 seconds, including reading the file. All times in this report are
+from a server with AMD EPYC 7282 processors.
+
+\section{Checking the plans of CoCoViLa}\label{sec:cocovila}
+
+\subsection{Setup}
+
+CoCoViLa's planner is about as hard to verify as any optimized Java program, and it
+changes. We check its results instead, as in translation
+validation~\cite{PnueliSiegelSingerman1998} and certifying
+algorithms~\cite{McConnellEtAl2011}. Figure~\ref{fig:setup} shows the parts. A test
+utility in CoCoViLa writes the problem given to the planner and the plan it made as JSON,
+and the program \lean{ssp-check} reads both and runs the proved checker on the goals that
+the planner reports as computed. This is a tool for testing the planner: plans are not checked when
+a user runs a scheme. \emph{Accepted} refers to these goals below. The goals that
+the planner did not solve are listed separately. For each of them, \lean{ssp-check} tries a
+refutation with a single world, and if that fails, decides with the complete search whether
+the goal can be computed. It waits 10 seconds for the answer.
+
+\begin{figure}[ht]
+\centering
+\begin{tikzpicture}[node distance=7mm and 9mm,>=Stealth,font=\small,
+  box/.style={draw,rounded corners=2pt,align=center,inner sep=5pt},
+  ok/.style={box,fill=black!10}]
+\node[box] (s) {scheme and\\specifications};
+\node[box,right=of s] (p) {problem\\(flat)};
+\node[box,right=of p] (pl) {Java\\planner};
+\node[box,right=of pl] (plan) {plan};
+\node[box,right=of plan] (j) {Java\\program};
+\node[box,below=of pl,xshift=11mm,minimum width=48mm] (e) {export and import\\(JSON)};
+\node[ok,right=of e] (c) {proved\\checker};
+\node[right=of c,align=center] (v) {accepted /\\reason};
+\draw[->] (s)--(p); \draw[->] (p)--(pl); \draw[->] (pl)--(plan); \draw[->] (plan)--(j);
+\draw[->] (p) |- (e); \draw[->] (plan.south) -- (plan.south |- e.north);
+\draw[->] (e)--(c); \draw[->] (c)--(v);
+\end{tikzpicture}
+\caption{Checking a plan. Only the shaded part is proved. The import also finds out what
+each body captures.}\label{fig:setup}
+\end{figure}
+
+The export and the import prepare the plans for the checker:
+\begin{itemize}
+\item An \emph{alias}, a name for a tuple of attributes, has no value of its own and is
+  replaced by its elements.
+\item A default value that the scheme overrides is left out, as otherwise two relations
+  would give the attribute different values.
+\item An independent subtask becomes a problem of its own, to which the relations that need it
+  refer. \lean{ssp-check} builds a program from these plans and that of the main problem,
+  and accepts a plan only if those of the independent subtasks it relies on are accepted.
+\item The planner does not say what a body captures. The import takes as captures what the
+  body reads before computing it.
+\end{itemize}
+Export and import are not proved. A mistake there could make the checker judge another
+plan than the one that runs. This applies above all to the captures, as the condition on them
+is what we check. Running the plans and the generated programs (Section~\ref{sec:random})
+is a test of all these steps.
+
+The plans are those of CoCoViLa~1.0.2,\footnote{\url{https://github.com/CoCoViLa/CoCoViLa/releases/tag/1.0.2}}
+except where we compare with the planner before a fix. This version has all the fixes described in
+Section~\ref{sec:bugs}.
+
+\subsection{Bugs found}\label{sec:bugs}
+
+Before writing the definitions, we asked what $\sub{x}{y}$ should mean if $x$ already has a
+value outside, read the code of the planner with this in mind, and tried small specifications. This led
+to several bug reports, before there was a checker. Two of them are about the values that a plan uses and the steps it needs, and are fixed:\footnote{\url{https://github.com/CoCoViLa/CoCoViLa/pull/153}}
+\begin{description}
+\item[Outdated values.] This is example~\eqref{eq:ex}, with $x = 3$ set in
+  the scheme and exported as a relation.\issuenote{144} The proved checker rejects the plan that the Java
+  planner made, and \lean{ssp-check} explains that the body ``uses the outer
+  value of \lean{s.y}, which depends on an input of the subtask''. In
+  the fixed planner, a body starts without the values that depend on the inputs of its
+  subtask, and the relations that compute them can be used again. The planner finds
+  these values as the checker does, by going through the steps already made.
+\item[Unneeded steps.] The optimizer, which removes steps that no goal needs,
+  kept relations outside a subtask only because they compute an input of the subtask.\issuenote{150} The
+  subtask gets that input from its caller, so a method ran for nothing.
+\end{description}
+The first bug gave wrong results without any message. The fix costs little: planning the
+slowest scheme takes about 6\,\% longer, and for two other large schemes we saw no clear
+difference.
+
+Three more bugs were in the handling of independent subtasks: the planner failed when it reused one,\issuenote{145} took a solvable one for
+unsolvable,\issuenote{146} and mixed up two with the same variables.\issuenote{147} They
+are fixed too.\footnote{\url{https://github.com/CoCoViLa/CoCoViLa/pull/156}} The definitions of
+Section~\ref{sec:indep} raised two more questions. Synthesis crashed if a class used itself as
+the context of a subtask.\issuenote{157} CoCoViLa now refuses such specifications with a message,
+although some of them have a solution by our rules. If a relation listed the same independent
+subtask twice, its method got only one of them, and the program did not compile.\issuenote{158} It now
+gets a separate object for each.
+
+\paragraph{A bug that remains.}
+The first version of our model required relations to agree with given values. When we dropped this, the
+proof of Theorem~\ref{thm:correct} needed the set $N$ in the definition of $D(b)$, and the
+checker began to reject plans of the fixed planner. In example~\eqref{eq:deep}, let $\mathit{twice}$
+double its argument, let $\mathit{sum}$ add up the results of its subtask for 1, 2 and 3, and let
+$\mathit{at10}$ be as before. Then $s = 2 + 4 + 6 = 12$. In the body for $\sub{t}{s}$, $t$ is 10, so
+$s$ is $10 + 10 + 10 = 30$, and so is $r$. The program that CoCoViLa~1.0.2 generates returns 12, as its body
+reuses the outer $s$. The planner goes through the steps already made to find what
+depends on an input, but it does not look at what their bodies compute.
+
+The formalization also helped to see what is \emph{not} a bug. Two further reports turned
+out to describe intended behaviour: additional outputs of type \lean{void}, which express
+control flow,\issuenote{148} and relations such as $\mathit{state}, x \to \mathit{state}, y$ that
+overwrite a known value.\issuenote{152}
+
+\subsection{Real schemes}
+
+The public CoCoViLa packages have 70 schemes. We exported 66 of them; three take too long to
+plan, and one belongs to a broken package. With the contexts of independent subtasks this
+gives 109 problems (Table~\ref{tab:real}). In 55 of the plans, relations with subtasks are
+used, nested up to three deep. In 22 of these, an input of a subtask already has a value outside, and in 18 a
+body computes again an attribute that is known outside. So the condition on captures matters for these plans.
+
+\begin{table}[ht]
+\centering
+\begin{tabular}{lrrrrr}
+\toprule
+Packages & Schemes & Problems & Relations & Steps & Goals not solved\\
+ & & & (largest) & (largest) & \\
+\midrule
+DemoPackages & 31 & 31 & 956 & 280 & 4\\
+DynamicSystemSimulator & 2 & 2 & 108 & 65 & 0\\
+HVACmodel & 10 & 10 & 163 & 104 & 0\\
+HydraulicsDemo & 22 & 65 & 986 & 1\,143 & 36\\
+geometry & 1 & 1 & 64 & 22 & 0\\
+\midrule
+Total & 66 & 109 & & & 40\\
+\bottomrule
+\end{tabular}
+\caption{Schemes of the public packages. All plans are accepted for the goals reported as
+computed. Steps include those in bodies.}\label{tab:real}
+\end{table}
+
+All 109 plans are accepted. This was also so before the fix, so none of these plans
+violated the condition on captures. All were made with the default settings of the planner. If repeated subtasks
+are allowed (see below), the plan for one scheme, \lean{Kripke/3} of DemoPackages, is rejected because of the bug
+that remains. After the fix, two plans are shorter, as unneeded steps
+are gone.
+
+CoCoViLa shows no message when a goal is not solved, so these 40 goals had gone
+unnoticed. For 36 of them, all in HydraulicsDemo, \lean{ssp-check} proves that they
+cannot be computed, each with a single world. The other four are the same goal in four schemes that encode formulas of
+growing size. For the two smaller ones \lean{ssp-check} finds that the goal can be computed,
+so the planner misses it. For the two larger ones it reaches no answer in 10 seconds. The reason is
+a limit of the planner: by default, it does not repeat a subtask in a branch. If this is allowed, with
+up to seven levels of nesting, it finds accepted plans for the three smaller schemes. For the largest
+one we stopped it after 100 seconds.
+
+\subsection{Random specifications}\label{sec:random}
+
+With the default settings, real schemes did not show the bug, so we also compared the planner before and after the fix on
+40\,000 random specifications. They have 4 to 7 attributes and 3 to 8 relations with up
+to two dependent subtasks each, and no independent ones. Half of them have aliases. They are divided equally between five
+settings of the planner: the default, repeated subtasks allowed with up to four levels of nesting, incremental planning, no
+optimization in subtasks, and repeated subtasks with incremental planning. Both versions got the same specifications.
+
+\begin{table}[ht]
+\centering
+\begin{tabular}{lrr}
+\toprule
+ & Before the fix & After the fix\\
+\midrule
+Accepted plans & 39\,365 & 39\,873\\
+Rejected plans & 635 & 127\\
+\quad that compute another value & 598 & 90\\
+\midrule
+Specifications with a goal not solved that & & \\
+\quad cannot be computed & 8\,454 & 8\,454\\
+\quad can be computed & 0 & 5\\
+\bottomrule
+\end{tabular}
+\caption{40\,000 random specifications. The third row counts plans in which a goal gets another
+value than if bodies compute everything again.}\label{tab:random}
+\end{table}
+
+Table~\ref{tab:random} shows the results. Of the plans of the old planner, 1.6\,\% are rejected, and of those of the
+fixed one, 0.3\,\%. Almost all rejected plans capture a value that depends on an input of the subtask; in 10 and 15 of them, a
+body uses a value that it computed for a given attribute. The fix removed all plans in which a body
+captures a value that was computed from an input of its subtask by steps outside of bodies.
+
+\paragraph{Are the rejected plans wrong?}
+To see this, we gave each relation a method that mixes its inputs and what its subtasks return for two different
+arguments, so that a difference is likely to change the result. We ran each plan with these methods, and
+compared the values of the goals with those of a second evaluation. It uses the same steps, but a body takes only given
+values from outside and computes all others that it needs again. For all accepted plans, the values are the same. For 598 of
+the 635 rejected plans of the old planner, and for 90 of the 127 of the fixed one, they differ. For the other 37 in each case, there is
+no difference with these methods.
+
+\paragraph{Comparison with the generated programs.}
+We also gave these methods to the Java components, and ran the programs that CoCoViLa~1.0.2 generates. For 8\,459
+specifications there is nothing to compute, and 7 programs do not compile, because of another bug in the code generator. Of the
+other 31\,534 programs, 25\,229 set no attribute that already has a value in the same body. They all
+give the goals the values that \lean{eval} gives them. The same holds for the old planner, also for its rejected plans. The other 6\,305
+programs set an attribute again, and 5\,201 of them give other values than \lean{eval}, as a program keeps the last
+value and \lean{eval} the first (Section~\ref{sec:limits}).
+
+\paragraph{Goals not solved.}
+In five cases, the fixed planner does
+not solve a goal that can be computed. The old planner reported these goals as computed, but
+all five of its plans are rejected. The reason is again the limits of the planner: if repeated subtasks are allowed with up to seven levels
+of nesting, it solves all five.
+
+The generator is part of CoCoViLa's tests\footnote{\lean{RandomPlansTest} in
+\url{https://github.com/CoCoViLa/CoCoViLa}} and uses fixed seeds, so the experiment can be
+repeated. The program \lean{ssp-run} makes the two comparisons. The planner before the fix is that of commit \lean{1417e76}, and the fix is commit
+\lean{6b27df2}.
+
+\section{Limits}\label{sec:limits}
+
+\paragraph{What is not proved.}
+The Java planner, the code generator, the export and the unfolding of classes,
+equations and aliases are not verified. The theorems are about the flat problem that was
+exported, and under their conditions on methods and models.
+
+\paragraph{Values that are assigned twice.}
+Packages use relations such as $\mathit{state}, x \to \mathit{state}, y$ to update the state
+of a simulation. The generated program overwrites $\mathit{state}$, while in
+Definition~\ref{def:eval} an attribute keeps its first value. We have not formalized
+overwriting. If a step assigns the value that the attribute already has, there is no difference, but an update is meant to
+change the value. \lean{ssp-check}
+lists the attributes that a step of an accepted plan computes although they already have a
+value there. This is the case for 27 of the 109 real problems. For the other 82, the comparison above gives us some
+confidence that \lean{eval} describes what the program does, but no proof.
+
+This blind spot is real. A first version of the fix for outdated values could overwrite an input
+that a subtask was called with, by a relation needed for nothing else. The checker accepted
+its plans, as in the formalization the input keeps its value. The mistake was found in a
+code review. It had the same cause as the unneeded steps in Section~\ref{sec:bugs} and was fixed together with it.
+
+\paragraph{Side effects.}
+Methods are functions in the formalization, while Java methods can have side effects. As values are computed
+again in bodies, a method may run more often than its relation suggests.
+
+\paragraph{Logic for both kinds of subtasks.}
+The theorems about plans and programs allow both kinds of subtasks in one specification. The two
+correspondences with logic do not: Theorem~\ref{thm:complete} is about dependent subtasks
+only, and Theorem~\ref{thm:s4} about independent ones only.
+
+\section{Related work}
+
+\paragraph{Structural synthesis.}
+The logic of SSP and the extraction of programs are due to Mints and
+Tyugu~\cite{MintsTyugu1982Justification,MintsTyugu1982Completeness,MintsTyugu1990}.
+Search strategies and extensions are described in~\cite{MatskinTyugu2001}, and the
+view of specifications as attribute models, which our definitions follow,
+in~\cite{Grigorenko2010,GrigorenkoTyugu2010}. Related formalisms are higher-order dataflow
+schemas~\cite{Tyugu1991} and higher-order functional constraint
+networks~\cite{TyuguUustalu1994}. The conflict between a computation and its
+subcomputations over the same variables, and running a subcomputation on a copy, are
+from~\cite{Tyugu1991}. What we add is the condition on what a value was computed from,
+including through earlier subtasks, and the proofs that it is sufficient for right values
+and preserves solvability. We are not aware of an earlier formalization of SSP in a
+proof assistant.
+
+\paragraph{Intuitionistic logic in Lean.}
+Completeness of intuitionistic propositional logic for Kripke models has been formalized
+in Lean by Guo, Chen and Bentzen~\cite{GuoChenBentzen2023} and by
+Trufa\c{s}~\cite{Trufas2024}, who also treats algebraic models. The master's thesis of
+N\~{o}oj\"{a}rv~\cite{Noojarv2026} verifies in Lean a terminating proof search for the
+sequent calculus IG of Corsi and Tassi. It returns a derivation or a refutation, from which
+a Kripke countermodel is extracted. In this it goes further than our work: we prove that a
+refutation exists, but our search does not return it. Our search is for the rules of SSP,
+and full logic is reached by an encoding. We make no claim of novelty for the
+decidability of the logic or for countermodels. What is specific to our work is the meaning
+of plans: which of several values of an attribute a program uses.
+
+\paragraph{Verified checkers.}
+Checking the result instead of verifying the program that made it is a well-known
+approach~\cite{McConnellEtAl2011,PnueliSiegelSingerman1998}. For classical AI planning,
+Abdulaziz and Lammich~\cite{AbdulazizLammich2018} verified a plan validator in Isabelle/HOL.
+Their plans are sequences of actions that change a state, while ours are programs with nested
+functions.
+
+\section{Conclusion}
+
+The rules of SSP are simple, and their relation to logic has been known for more than forty
+years. The question which value a subtask should use when its input already has one
+outside is not a question about derivability, and the logic gives no answer to it. Writing
+down what plans mean, in enough detail for a proof assistant, made the question unavoidable. The
+answer is a small condition on what a body may capture. It keeps every solvable problem
+solvable, it can be checked quickly, and it showed a mistake in a planner that had been in
+use for years.
+
+Next steps are a logic for specifications with both kinds of subtasks, a notion of model that covers updates of values, and a planner that uses the search of
+Section~\ref{sec:theorems} and needs no depth limit.
+
+\section*{Acknowledgements}
+The motivation for this work came from a visit to Estonia in December 2026, for the seminar
+on the occasion of Margus Veanes's 60th birthday, organized by Tarmo Uustalu and Juhan
+Ernits. During the trip I met many old colleagues, among them Ando Saabas, Jaan Penjam,
+Hele-Mai Haav, Jelena Sanko and Margarita Matson, who all worked on CoCoViLa with me more
+than ten years ago. The talks by Margus, Ekaterina Zhuchko and others who use Lean inspired me to
+resurrect the project after all these years.
+
+On the same trip, for the first time in the almost seven years since the death of our dear
+colleague Enn Tyugu, I finally managed to visit his grave in Tallinn.
+
+The Lean development, the experiments and a draft of this text were produced with Claude
+(Anthropic) under my direction. I reviewed the definitions, the claims and the references,
+and take full responsibility for the content.
+
+\bibliographystyle{plainnat}
+\bibliography{references}
+\end{document}
