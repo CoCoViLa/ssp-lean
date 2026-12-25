@@ -52,9 +52,9 @@ plans made by the Java planner of the CoCoViLa system. Working out the meaning o
 subtasks exposed a bug in that planner, which reused outdated values; the checker
 rejects its plan and was used to test the fix. After the fix, all plans for 66
 schemes from public packages are accepted. Of the plans for 40\,000 random specifications,
-127 are still rejected, which shows a deeper form of the same bug. We also ran the
-generated programs for these specifications. All 25\,229 that set no attribute twice compute the
-values that the formalization gives.
+127 are still rejected, most of them because of a deeper form of the same bug. We also ran the
+generated programs for these specifications. All 25\,229 that set no attribute twice in the same body compute
+the values that the formalization gives.
 \end{abstract}
 
 \section{Introduction}
@@ -214,7 +214,7 @@ $D(v) = \{v\}$. A step gives each new output $b$ the set
   D(b) = \{b\} \cup N \cup \textstyle\bigcup \{\,D(v) \mid v \in A \cup K'\,\},
 \]
 where $K'$ are the captures of all its bodies, without the inputs of their own
-subtasks, and $N$ is what the steps of its bodies compute, also in nested bodies. Both matter.
+subtasks, and $N$ are all outputs of the steps in its bodies, also in nested bodies. Both matter.
 In
 \[
   \rel{u,x}{v}{p} \qquad \rel{\sub{u}{v}}{r}{m} \qquad \rel{r}{y}{n} \qquad
@@ -250,8 +250,8 @@ example~\eqref{eq:ex}, the plan with an empty body that captures $y$ is rejected
 as $D(y) = \{x, y\}$. The plan whose body applies $\mathit{sq}$ again is accepted.
 
 The exception for outputs in $G$ matters only in bodies, where an attribute can be given outside
-but not captured. A given value counts, so a body must capture it and not compute another
-one. Take
+but not captured. A given value counts, so a body that needs it must capture it, and cannot use a value that it computes
+for the attribute. Take
 \[
   \rel{a}{w}{f} \qquad \rel{w}{b}{g} \qquad \rel{\sub{a}{b}}{r}{m}
 \]
@@ -283,8 +283,9 @@ outside. So a model has a set of valuations for each list of given attributes.
 
 \begin{definition}[\lean{Realizes}, \lean{IsModel}]
 Let $M$ map each list $G$ of attributes to a set $M(G)$ of valuations. We write $XG$ for the
-concatenation of lists. For lists $B$ of attributes and $c$ of values, we say that $c$ is
-\emph{right} for $\tau \in M(G)$ if it has the value $\tau(b)$ for each $b \in B \setminus G$. A function
+concatenation of lists. We say that the result of a method is
+\emph{right} for $\tau \in M(G)$ if the method does not fail and gives the value $\tau(b)$ to each output
+$b \notin G$ of its relation. A function
 $h$ \emph{realizes} $\sub{X}{Y}$ for $\tau \in M(G)$ if
 $h(\tau'(X)) = \tau'(Y)$ for all $\tau' \in M(XG)$ that agree with $\tau$ on
 $G \setminus X$. $M$ is a \emph{model} of $S$ if for all $G$, all $\tau \in M(G)$
@@ -296,7 +297,7 @@ and all relations of $S$ as above,
 \end{definition}
 
 So a relation says nothing about its outputs that are given. In particular, the input of a
-subtask can have any value in the body, also if a relation computes it outside.
+subtask need not have the value in the body that a relation computes for it outside.
 
 This follows the reading of~\cite[Section~4]{MintsTyugu1982Justification}, where a
 function realizes an implication if it maps right values to right values.
@@ -308,9 +309,10 @@ $\tau(G)$, gives each goal $g$ the value $\tau(g)$.
 
 The proof keeps an invariant for each known attribute $v$: its value is $\tau(v)$, and every
 valuation $\tau' \in M(G')$ has the same value for $v$ if, of the attributes in $D(v)$, the same are given
-in $G'$ as in $G$, with the same values. When a body is entered with new values for $X$, condition~1 of
-Definition~\ref{def:check} ensures that nothing changes for $D(v)$ if $v$ is captured, so its value is still
-right.
+in $G'$ as in $G$, with the same values. When a body is entered with new values for $X$, the values given outside $X$ stay the same. By condition~1 of
+Definition~\ref{def:check}, $D(v)$ has no element of $X$ if $v$ is captured, so its value is still right.
+The set $N$ is needed for a value that was computed with a body: it could be another one if an
+attribute that this body computes were given.
 
 \begin{theorem}[\lean{accepts\_agree}]
 If $S$ has a model $M$ and $\tau \in M(G)$, then any two accepted plans, run with the
@@ -328,8 +330,8 @@ cases there is a model with such a valuation, so every accepted plan gives 100
 most values are set by relations. If relations also had to agree with given values, the second case
 would have no such valuation: $x$ would be 3 in the body too, while $\mathit{at10}$ calls it with 10.
 
-What remains are specifications in which two relations compute different values for an attribute
-that is not given. No valuation satisfies both, and the theorem says nothing.
+There can still be no such valuation, for example if two relations require different values for an attribute
+that is not given. Then the theorem says nothing.
 
 The condition on captures is sufficient for right values, not necessary: it is about dependence, and a
 value that depends on an input may still be the same. We have no theorem that says when a rejected plan
@@ -719,7 +721,7 @@ one we stopped it after 100 seconds.
 
 \subsection{Random specifications}\label{sec:random}
 
-Real schemes did not show the bug, so we also compared the planner before and after the fix on
+With the default settings, real schemes did not show the bug, so we also compared the planner before and after the fix on
 40\,000 random specifications. They have 4 to 7 attributes and 3 to 8 relations with up
 to two dependent subtasks each, and no independent ones. Half of them have aliases. They are divided equally between five
 settings of the planner: the default, repeated subtasks allowed with up to four levels of nesting, incremental planning, no
@@ -751,18 +753,18 @@ captures a value that was computed from an input of its subtask by steps outside
 
 \paragraph{Are the rejected plans wrong?}
 To see this, we gave each relation a method that mixes its inputs and what its subtasks return for two different
-arguments, so that a difference anywhere almost surely changes the result. We ran each plan with these methods, and
-compared the goals with those of a second evaluation. It takes the same steps, but a body takes only given
-values from outside and computes all others again. For all accepted plans, the values are the same. For 598 of
-the 635 rejected plans of the old planner, and for 90 of the 127 of the fixed one, they differ. The other 37 in each case are
-right for these methods, but the checker cannot know this.
+arguments, so that a difference is likely to change the result. We ran each plan with these methods, and
+compared the values of the goals with those of a second evaluation. It uses the same steps, but a body takes only given
+values from outside and computes all others that it needs again. For all accepted plans, the values are the same. For 598 of
+the 635 rejected plans of the old planner, and for 90 of the 127 of the fixed one, they differ. For the other 37 in each case, there is
+no difference with these methods.
 
 \paragraph{Comparison with the generated programs.}
 We also gave these methods to the Java components, and ran the programs that CoCoViLa~1.0.2 generates. For 8\,459
 specifications there is nothing to compute, and 7 programs do not compile, because of another bug in the code generator. Of the
-other 31\,534 programs, 25\,229 set no attribute twice in the same body. They all compute the
-values that \lean{eval} gives for the plan. The same holds for the old planner, also for its rejected plans. The other 6\,305
-programs set an attribute twice, and 5\,201 of them give other values than \lean{eval}, as a program keeps the last
+other 31\,534 programs, 25\,229 set no attribute that already has a value in the same body. They all
+give the goals the values that \lean{eval} gives them. The same holds for the old planner, also for its rejected plans. The other 6\,305
+programs set an attribute again, and 5\,201 of them give other values than \lean{eval}, as a program keeps the last
 value and \lean{eval} the first (Section~\ref{sec:limits}).
 
 \paragraph{Goals not solved.}
@@ -787,8 +789,8 @@ exported, and under their conditions on methods and models.
 Packages use relations such as $\mathit{state}, x \to \mathit{state}, y$ to update the state
 of a simulation. The generated program overwrites $\mathit{state}$, while in
 Definition~\ref{def:eval} an attribute keeps its first value. We have not formalized
-overwriting. If all relations that compute an attribute agree on its value, as in a model,
-one expects no difference, but an update is meant to change the value. \lean{ssp-check}
+overwriting. If a step assigns the value that the attribute already has, there is no difference, but an update is meant to
+change the value. \lean{ssp-check}
 lists the attributes that a step of an accepted plan computes although they already have a
 value there. This is the case for 27 of the 109 real problems. For the other 82, the comparison above gives us some
 confidence that \lean{eval} describes what the program does, but no proof.
@@ -852,8 +854,7 @@ answer is a small condition on what a body may capture. It keeps every solvable 
 solvable, it can be checked quickly, and it showed a mistake in a planner that had been in
 use for years.
 
-Next steps are a logic for specifications with both kinds of subtasks, a notion of model that covers given values which
-override relations and updates of values, and a planner that uses the search of
+Next steps are a logic for specifications with both kinds of subtasks, a notion of model that covers updates of values, and a planner that uses the search of
 Section~\ref{sec:theorems} and needs no depth limit.
 
 \section*{Acknowledgements}
