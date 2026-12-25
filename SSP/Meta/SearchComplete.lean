@@ -105,7 +105,7 @@ theorem bodiesFor_isSome {sub : List V → Found V} {G : List V} {st : Found V} 
 /-- The checker accepts the plan, and it knows the same attributes. The given
 attributes `G` still depend on themselves only. -/
 def Good (S : Spec V) (G : List V) (st : Found V) : Prop :=
-  ∃ C, check S st.plan (Ctx.init G) = some C ∧ (∀ v, C.knows v = true ↔ v ∈ st.known) ∧
+  ∃ C, check S G st.plan (Ctx.init G) = some C ∧ (∀ v, C.knows v = true ↔ v ∈ st.known) ∧
     ∀ g ∈ G, C g = some [g]
 
 theorem good_init (S : Spec V) (G : List V) : Good S G ⟨G, .nil⟩ :=
@@ -125,6 +125,27 @@ theorem enter_eq_init {G : List V} {C : Ctx V} (h : ∀ g ∈ G, C g = some [g])
 theorem init_congr {G G' : List V} (h : ∀ v, v ∈ G ↔ v ∈ G') : Ctx.init G = Ctx.init G' := by
   funext v; simp [Ctx.init, h v]
 
+mutual
+/-- The order of the given attributes does not matter. -/
+theorem check_congr {S : Spec V} : ∀ (p : Plan V) {G G' : List V} (C : Ctx V),
+    (∀ v, v ∈ G ↔ v ∈ G') → check S G p C = check S G' p C
+  | .nil, _, _, _, _ => by rw [check, check]
+  | .snoc p r bs, _, _, C, h => by
+    rw [check, check, check_congr p C h]
+    simp only [h, checkBodies_congr bs _ _ h]
+
+theorem checkBodies_congr {S : Spec V} : ∀ (bs : Bodies V) (ss : List (Subtask V))
+    {G G' : List V} (C : Ctx V), (∀ v, v ∈ G ↔ v ∈ G') →
+    checkBodies S G bs ss C = checkBodies S G' bs ss C
+  | .nil, [], _, _, _, _ => by rw [checkBodies, checkBodies]
+  | .nil, _ :: _, _, _, _, _ => by simp [checkBodies]
+  | .cons _ _ _, [], _, _, _, _ => by simp [checkBodies]
+  | .cons K p bs, s :: ss, G, G', C, h => by
+    have hs : ∀ v, v ∈ s.ins ++ G ↔ v ∈ s.ins ++ G' := fun v => by
+      rw [List.mem_append, h v, ← List.mem_append]
+    rw [checkBodies, checkBodies, checkBodies_congr bs ss C h, check_congr p _ hs]
+end
+
 theorem bodyFor_good {S : Spec V} {sub : List V → Found V} {G : List V} {st : Found V}
     (hsub : ∀ G', Good S G' (sub G')) (hst : Good S G st) (X : List V) :
     Good S (X ++ G) (bodyFor sub G st X) := by
@@ -134,14 +155,14 @@ theorem bodyFor_good {S : Spec V} {sub : List V → Found V} {G : List V} {st : 
     have hmem : ∀ v, v ∈ G ↔ v ∈ X ++ G := fun v =>
       ⟨fun h => List.mem_append.2 (.inr h), fun h => (List.mem_append.1 h).elim (@hX v) id⟩
     obtain ⟨C, h1, h2, h3⟩ := hst
-    exact ⟨C, by rw [← init_congr hmem]; exact h1, h2, fun g hg => h3 g ((hmem g).2 hg)⟩
+    exact ⟨C, by rw [← init_congr hmem, ← check_congr _ _ hmem]; exact h1, h2, fun g hg => h3 g ((hmem g).2 hg)⟩
   · exact hsub _
 
 theorem bodiesFor_checks {S : Spec V} {sub : List V → Found V} {G : List V} {st : Found V}
     (hsub : ∀ G', Good S G' (sub G')) (hst : Good S G st) {C : Ctx V}
     (hC : ∀ g ∈ G, C g = some [g]) :
     ∀ {ss : List (Subtask V)} {bs : Bodies V}, bodiesFor sub G st ss = some bs →
-    checkBodies S bs ss C = true
+    checkBodies S G bs ss C = true
   | [], bs, h => by rw [bodiesFor] at h; cases h; rw [checkBodies]
   | s :: ss, bs, h => by
     rw [bodiesFor] at h
@@ -178,7 +199,10 @@ theorem loop_good {S : Spec V} {sub : List V → Found V} {G : List V}
         simp only []
         rw [ite_eq_left ⟨hr, List.all_eq_true.2 fun a ha => (h2 a).2 (hi ha),
           bodiesFor_checks hsub h h3 hbs⟩], fun v => ?_, fun g hg => ?_⟩
-      · rw [Ctx.knows_extend, h2, List.mem_append]; exact Or.comm
+      · rw [Ctx.knows_extend, List.mem_filter, List.mem_append, ← h2]
+        by_cases hv : v ∈ G
+        · simp [Ctx.knows, h3 v hv]
+        · simp [hv, or_comm]
       · simp [Ctx.extend, h3 g hg]
 
 theorem searchN_good (S : Spec V) : ∀ (n : Nat) (G : List V), Good S G (searchN S n G)

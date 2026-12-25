@@ -61,30 +61,32 @@ def capturesOk (F : Ctx) (ins K : List Nat) (X : Nat) : Bool :=
   K.all fun v => v ∈ ins || clean F X v
 
 mutual
-def check (S : Spec Nat) : Plan Nat → Ctx → Option Ctx
+/-- `G` is the set of the given attributes. -/
+def check (S : Spec Nat) (G : Nat) : Plan Nat → Ctx → Option Ctx
   | .nil, F => some F
   | .snoc p r bs, F =>
-    match check S p F with
+    match check S G p F with
     | none => none
     | some F' =>
-      if r ∈ S ∧ r.ins.all F'.contains ∧ checkBodies S bs r.subs F' then
-        some (extend F' (deps F' (r.ins ++ captured bs r.subs)) r.outs)
+      if r ∈ S ∧ r.ins.all F'.contains ∧ checkBodies S G bs r.subs F' then
+        some (extend F' (deps F' (r.ins ++ captured bs r.subs) ||| mask bs.computes)
+          (r.outs.filter (!G.testBit ·)))
       else none
 
-def checkBodies (S : Spec Nat) : Bodies Nat → List (Subtask Nat) → Ctx → Bool
+def checkBodies (S : Spec Nat) (G : Nat) : Bodies Nat → List (Subtask Nat) → Ctx → Bool
   | .nil, [], _ => true
   | .cons K p bs, s :: ss, F =>
     capturesOk F s.ins K (mask s.ins) &&
-    (match check S p (enter F K s.ins) with
+    (match check S (mask s.ins ||| G) p (enter F K s.ins) with
       | none => false
       | some D => s.outs.all D.contains) &&
-    checkBodies S bs ss F
+    checkBodies S G bs ss F
   | _, _, _ => false
 end
 
 /-- `p` computes the attributes `goals` from the given attributes `G`. -/
 def accepts (S : Spec Nat) (G goals : List Nat) (p : Plan Nat) : Bool :=
-  match check S p (init G) with
+  match check S (mask G) p (init G) with
   | none => false
   | some F => goals.all F.contains
 
@@ -252,39 +254,42 @@ def SameResult : Option Ctx → Option (SSP.Ctx Nat) → Prop
   | _, _ => False
 
 mutual
-theorem check_same {S : Spec Nat} : ∀ (p : Plan Nat) {F : Ctx} {C : SSP.Ctx Nat}, Same F C →
-    SameResult (check S p F) (SSP.check S p C)
-  | .nil, F, C, h => by rw [check, SSP.check]; exact h
-  | .snoc p r bs, F, C, h => by
-    have ih := check_same (S := S) p h
+theorem check_same {S : Spec Nat} : ∀ (p : Plan Nat) {m : Nat} {G : List Nat} {F : Ctx}
+    {C : SSP.Ctx Nat}, SameSet m G → Same F C → SameResult (check S m p F) (SSP.check S G p C)
+  | .nil, _, _, F, C, _, h => by rw [check, SSP.check]; exact h
+  | .snoc p r bs, m, G, F, C, hG, h => by
+    have ih := check_same (S := S) p hG h
+    have hm : ∀ v, m.testBit v = decide (v ∈ G) := fun v => by
+      rw [Bool.eq_iff_iff, hG v, decide_eq_true_iff]
     rw [check, SSP.check]
-    cases hF : check S p F with
-    | none => cases hC : SSP.check S p C <;> simp_all [SameResult]
+    cases hF : check S m p F with
+    | none => cases hC : SSP.check S G p C <;> simp_all [SameResult]
     | some F' =>
-      cases hC : SSP.check S p C with
+      cases hC : SSP.check S G p C with
       | none => simp_all [SameResult]
       | some C' =>
         rw [hF, hC] at ih
         have ih : Same F' C' := ih
-        simp only [ih.all, checkBodies_same (S := S) bs ih]
+        simp only [ih.all, hm, checkBodies_same (S := S) bs hG ih, decide_not]
         split
-        · exact ih.extend (ih.deps _) _
+        · exact ih.extend ((ih.deps _).append (sameSet_mask _)) _
         · trivial
 
 theorem checkBodies_same {S : Spec Nat} : ∀ (bs : Bodies Nat) {ss : List (Subtask Nat)}
-    {F : Ctx} {C : SSP.Ctx Nat}, Same F C → checkBodies S bs ss F = SSP.checkBodies S bs ss C
-  | .nil, [], _, _, _ => by rw [checkBodies, SSP.checkBodies]
-  | .nil, _ :: _, _, _, _ => by simp [checkBodies, SSP.checkBodies]
-  | .cons _ _ _, [], _, _, _ => by simp [checkBodies, SSP.checkBodies]
-  | .cons K p bs, s :: ss, F, C, h => by
-    have ih := check_same (S := S) p (h.enter K s.ins)
-    rw [checkBodies, SSP.checkBodies, checkBodies_same (S := S) bs h]
+    {m : Nat} {G : List Nat} {F : Ctx} {C : SSP.Ctx Nat}, SameSet m G → Same F C →
+    checkBodies S m bs ss F = SSP.checkBodies S G bs ss C
+  | .nil, [], _, _, _, _, _, _ => by rw [checkBodies, SSP.checkBodies]
+  | .nil, _ :: _, _, _, _, _, _, _ => by simp [checkBodies, SSP.checkBodies]
+  | .cons _ _ _, [], _, _, _, _, _, _ => by simp [checkBodies, SSP.checkBodies]
+  | .cons K p bs, s :: ss, m, G, F, C, hG, h => by
+    have ih := check_same (S := S) p ((sameSet_mask s.ins).append hG) (h.enter K s.ins)
+    rw [checkBodies, SSP.checkBodies, checkBodies_same (S := S) bs hG h]
     simp only [capturesOk, h.clean]
     congr 2
-    cases hF : check S p (enter F K s.ins) with
-    | none => cases hC : SSP.check S p (C.enter s.ins K) <;> simp_all [SameResult]
+    cases hF : check S (mask s.ins ||| m) p (enter F K s.ins) with
+    | none => cases hC : SSP.check S (s.ins ++ G) p (C.enter s.ins K) <;> simp_all [SameResult]
     | some F' =>
-      cases hC : SSP.check S p (C.enter s.ins K) with
+      cases hC : SSP.check S (s.ins ++ G) p (C.enter s.ins K) with
       | none => simp_all [SameResult]
       | some C' =>
         rw [hF, hC] at ih
@@ -294,12 +299,12 @@ end
 /-- **The fast checker gives the same answer as the checker of the proofs.** -/
 theorem accepts_eq (S : Spec Nat) (G goals : List Nat) (p : Plan Nat) :
     accepts S G goals p = SSP.accepts S G goals p := by
-  have h := check_same (S := S) p (same_init G)
+  have h := check_same (S := S) p (sameSet_mask G) (same_init G)
   unfold accepts SSP.accepts
-  cases hF : check S p (init G) with
-  | none => cases hC : SSP.check S p (SSP.Ctx.init G) <;> simp_all [SameResult]
+  cases hF : check S (mask G) p (init G) with
+  | none => cases hC : SSP.check S G p (SSP.Ctx.init G) <;> simp_all [SameResult]
   | some F =>
-    cases hC : SSP.check S p (SSP.Ctx.init G) with
+    cases hC : SSP.check S G p (SSP.Ctx.init G) with
     | none => simp_all [SameResult]
     | some C =>
       rw [hF, hC] at h

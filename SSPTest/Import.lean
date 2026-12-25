@@ -50,6 +50,17 @@ def shortened (i : Nat) : Except String (List (String × List Bool)) :=
  ("[|- _ctx.a -> _ctx.b] -> u.r {u: m}: no accepted plan for an independent subtask", [])] -/
 #guard_msgs in #eval shortened 0
 
+-- `a -> w`, `w -> b`, `[a -> b] -> r`, with `w` given: the body computes `w` again.
+/-- info: Except.ok [("w -> b {g}: uses a value computed for w, which is given outside", [])] -/
+#guard_msgs in #eval verdicts "{\"problems\": [{\"name\": \"\", \"attributes\": [\"a\", \"w\", \"b\", \"r\"],
+  \"relations\": [
+    {\"method\": \"f\", \"inputs\": [0], \"outputs\": [1], \"subtasks\": [], \"independent\": []},
+    {\"method\": \"g\", \"inputs\": [1], \"outputs\": [2], \"subtasks\": [], \"independent\": []},
+    {\"method\": \"m\", \"inputs\": [], \"outputs\": [3], \"subtasks\": [{\"inputs\": [0], \"outputs\": [2]}],
+     \"independent\": []}],
+  \"given\": [1], \"goals\": [3], \"missed\": [],
+  \"plan\": [{\"relation\": 2, \"bodies\": [[{\"relation\": 0, \"bodies\": []}, {\"relation\": 1, \"bodies\": []}]]}]}]}"
+
 -- An older export: it does not say which relation needs the independent subtask.
 /-- info: Except.error "property not found: independent" -/
 #guard_msgs in #eval verdicts (subtasks.replace ",\"independent\":[0]" "")
