@@ -4,9 +4,13 @@ import SSP.Core.Syntax
 # The plan checker
 
 The checker follows a plan and keeps, for each known attribute, the list of
-attributes its value depends on. A subtask body may capture an outer attribute
-only if that attribute does not depend on an input of the subtask: such values
-have to be recomputed in the body.
+attributes its value depends on. These include what the bodies computed that the
+value was made with. There are two rules for the body of a subtask:
+
+* It may capture an outer attribute only if that attribute does not depend on an
+  input of the subtask: such values have to be recomputed in the body.
+* It may not use a value that it computes for a given attribute. A given value
+  counts, whatever the relations say, so the body has to capture it.
 
 The structural synthesis rules do not ask for this. In the rule (→ − −), the output
 of a subtask may be computed without some of its inputs [MintsTyugu1982Justification, §3.3,
@@ -55,6 +59,17 @@ def clean (C : Ctx V) (X : List V) (v : V) : Bool :=
 
 end Ctx
 
+mutual
+/-- The attributes that the steps of a plan compute, also in bodies. -/
+def Plan.computes : Plan V → List V
+  | .nil => []
+  | .snoc p r bs => p.computes ++ (bs.computes ++ r.outs)
+
+def Bodies.computes : Bodies V → List V
+  | .nil => []
+  | .cons _ p bs => p.computes ++ bs.computes
+end
+
 /-- The outer attributes read by the bodies of the subtasks `ss`. -/
 def captured : Bodies V → List (Subtask V) → List V
   | .cons K _ bs, s :: ss => K.filter (· ∉ s.ins) ++ captured bs ss
@@ -62,33 +77,36 @@ def captured : Bodies V → List (Subtask V) → List V
 
 mutual
 /-- The context after running a plan from `C`, or `none` if a step is not
-allowed. -/
-def check (S : Spec V) : Plan V → Ctx V → Option (Ctx V)
+allowed. `G` are the given attributes, known or not: in a body, the inputs of its
+subtask and all that is given outside. One that is given but not known stays unknown
+when a step computes it. -/
+def check (S : Spec V) (G : List V) : Plan V → Ctx V → Option (Ctx V)
   | .nil, C => some C
   | .snoc p r bs, C =>
-    match check S p C with
+    match check S G p C with
     | none => none
     | some C' =>
-      if r ∈ S ∧ r.ins.all C'.knows ∧ checkBodies S bs r.subs C' then
-        some (C'.extend r.outs (C'.deps (r.ins ++ captured bs r.subs)))
+      if r ∈ S ∧ r.ins.all C'.knows ∧ checkBodies S G bs r.subs C' then
+        some (C'.extend (r.outs.filter (· ∉ G))
+          (C'.deps (r.ins ++ captured bs r.subs) ++ bs.computes))
       else none
 
 /-- There is one body for each subtask, and each computes its outputs from the
 subtask's inputs and clean captures. -/
-def checkBodies (S : Spec V) : Bodies V → List (Subtask V) → Ctx V → Bool
+def checkBodies (S : Spec V) (G : List V) : Bodies V → List (Subtask V) → Ctx V → Bool
   | .nil, [], _ => true
   | .cons K p bs, s :: ss, C =>
     (K.all fun v => v ∈ s.ins || C.clean s.ins v) &&
-    (match check S p (C.enter s.ins K) with
+    (match check S (s.ins ++ G) p (C.enter s.ins K) with
       | none => false
       | some D => s.outs.all D.knows) &&
-    checkBodies S bs ss C
+    checkBodies S G bs ss C
   | _, _, _ => false
 end
 
 /-- `p` computes the attributes `goals` from the given attributes `G`. -/
 def accepts (S : Spec V) (G goals : List V) (p : Plan V) : Bool :=
-  match check S p (Ctx.init G) with
+  match check S G p (Ctx.init G) with
   | none => false
   | some C => goals.all C.knows
 

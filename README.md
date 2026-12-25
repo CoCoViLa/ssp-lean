@@ -29,7 +29,9 @@ For every specification, set of given attributes and goals:
 
 `accepts_correct` and `accepts_agree` are about specifications that have a
 *model* (`IsModel` in `SSP/Meta/Meaning.lean`): valuations that satisfy the
-relations. `SSPTest/Recompute.lean` gives one for a small example.
+relations. A given value counts even if a relation computes another one, so the input
+of a subtask can differ from the value that a relation gives it outside.
+`SSPTest/Recompute.lean` has two small examples.
 
 ### Independent subtasks
 
@@ -54,6 +56,9 @@ then compute again everything that depends on `x`. A plan lists what each body
 captures from outside, and the checker rejects a capture that depends on an
 input of the subtask. Without this rule a plan can be logically valid and still
 compute the wrong value ([CoCoViLa#144](https://github.com/CoCoViLa/CoCoViLa/issues/144)).
+
+A body may also not use a value that it computes for a given attribute: the given one
+counts. So a value depends on everything that was computed for it, also in bodies.
 
 ## What is not covered
 
@@ -97,6 +102,14 @@ overwrites values, while an attribute here keeps its first one. `ssp-check` list
 the attributes that a plan computes more than once in the same body, as the
 result then depends on the methods.
 
+`ssp-run` runs plans of random specifications and compares the values with those of the
+generated programs, which CoCoViLa's `RandomPlansTest` can add to its files:
+
+```bash
+./mvnw test -Dtest=RandomPlansTest -Dcocovila.plans=OUT -Dcocovila.run=true
+.lake/build/bin/ssp-run OUT/*.json
+```
+
 ## Layout
 
 - `SSP/Core/`: specifications, derivability, plan checker, evaluator
@@ -105,6 +118,7 @@ result then depends on the methods.
 - `SSP/Meta/`: the proofs
 - `SSP/Fast.lean`: a faster checker, proved equal to the one in `Core`
 - `SSP/Import.lean`, `Main.lean`: `ssp-check`, for plans exported from CoCoViLa
+- `Run.lean`: `ssp-run`, which compares plans with the generated programs
 - `SSP/Logic/`: the relation to intuitionistic propositional logic and to S4
 - `SSPTest/`: examples, plans that must be rejected, and the axioms used
 - `docs/design.md`: why it is defined this way

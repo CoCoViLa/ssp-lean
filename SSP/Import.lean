@@ -203,24 +203,31 @@ def describe (ps : Array Problem) (P : Problem) (r : Rel Nat) : String :=
   let left := ", ".intercalate (indep ++ subs ++ if r.ins.isEmpty then [] else [P.names r.ins])
   s!"{left} -> {P.names r.outs} \{{r.method}}"
 
+/-- Why the attributes `vs` cannot be used. `G` is the set of the given attributes. -/
+def Problem.noValue (P : Problem) (G : Nat) (vs : List Nat) : String :=
+  match vs.filter G.testBit with
+  | [] => s!"no value for {P.names vs}"
+  | given => s!"uses a value computed for {P.names given}, which is given outside"
+
 mutual
 /-- The context after the plan, or why it is rejected. `T` are the independent subtasks
-that are solved. -/
-def explain (ps : Array Problem) (T : List (IndepSubtask Nat)) (P : Problem) :
+that are solved, `G` is the set of the given attributes. -/
+def explain (ps : Array Problem) (T : List (IndepSubtask Nat)) (P : Problem) (G : Nat) :
     Plan Nat → Fast.Ctx → Except String Fast.Ctx
   | .nil, F => .ok F
   | .snoc p r bs, F => do
-    let F ← explain ps T P p F
+    let F ← explain ps T P G p F
     unless r.indep ⊆ T do
       throw s!"{describe ps P r}: no accepted plan for an independent subtask"
     let unknown := r.ins.filter (!F.contains ·)
     unless unknown.isEmpty do
-      throw s!"{describe ps P r}: no value for {P.names unknown}"
-    explainBodies ps T P r bs r.subs F
-    return Fast.extend F (Fast.deps F (r.ins ++ captured bs r.subs)) r.outs
+      throw s!"{describe ps P r}: {P.noValue G unknown}"
+    explainBodies ps T P G r bs r.subs F
+    return Fast.extend F (Fast.deps F (r.ins ++ captured bs r.subs) ||| Fast.mask bs.computes)
+      (r.outs.filter (!G.testBit ·))
 
 def explainBodies (ps : Array Problem) (T : List (IndepSubtask Nat)) (P : Problem)
-    (r : Rel Nat) :
+    (G : Nat) (r : Rel Nat) :
     Bodies Nat → List (Subtask Nat) → Fast.Ctx → Except String Unit
   | .cons K p bs, s :: ss, F => do
     let place := s!"{describe ps P r}, subtask [{P.names s.ins} -> {P.names s.outs}]"
@@ -230,14 +237,18 @@ def explainBodies (ps : Array Problem) (T : List (IndepSubtask Nat)) (P : Proble
     let stale := K.filter fun v => v ∉ s.ins && !Fast.clean F (Fast.mask s.ins) v
     unless stale.isEmpty do
       throw s!"{place}: uses the outer value of {P.names stale}, which depends on an input of the subtask"
-    discard <| explain ps T P p (Fast.enter F K s.ins)
-    explainBodies ps T P r bs ss F
+    let G' := Fast.mask s.ins ||| G
+    let D ← explain ps T P G' p (Fast.enter F K s.ins)
+    let missing := s.outs.filter (!D.contains ·)
+    unless missing.isEmpty do
+      throw s!"{place}: {P.noValue G' missing}"
+    explainBodies ps T P G r bs ss F
   | _, _, _ => return
 end
 
 /-- Why the plan is rejected. -/
 def Problem.reason (ps : Array Problem) (T : List (IndepSubtask Nat)) (P : Problem) : String :=
-  match explain ps T P P.plan (Fast.init P.given) with
+  match explain ps T P (Fast.mask P.given) P.plan (Fast.init P.given) with
   | .error e => e
   | .ok F => s!"goals not computed: {P.names (P.goals.filter (!F.contains ·))}"
 
