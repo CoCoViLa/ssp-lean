@@ -17,6 +17,14 @@ the attributes it reads from outside. The checker keeps, for each known
 attribute, what it depends on, and rejects a capture that depends on an input of
 the subtask. The dependence also goes through bodies of earlier subtasks.
 
+**A given value counts.** The inputs of a subtask are given in its body, whatever the
+relations compute for them. Otherwise a specification with `-> x {3}` and `[x -> y]`
+would have no model unless the method calls its subtask with 3 only. It follows that a
+body has to use what is given, also outside: with `a -> w`, `w -> b` and `[a -> b]`, a
+body that computes `w` from `a` and one that uses a given `w` differ, and only the second
+is accepted. And if a body computed `w` for a value, this value depends on `w`, as it
+would be another one with `w` given.
+
 **Known attributes are never overwritten.** An attribute gets its value from the
 first relation that computes it. `accepts_agree` is the reason why the choice
 does not matter when the specification has a model.
@@ -24,7 +32,8 @@ does not matter when the specification has a model.
 **A model is a family of valuations**, one set for each set of given attributes.
 One valuation is not enough: in a body, the inputs of a subtask take other values
 than outside. A method of a relation with subtasks has to be right only for
-functions that are right in the valuations of the body.
+functions that are right in the valuations of the body. A relation says nothing about
+its outputs that are given.
 
 **The search has no limits to set.** A subtask whose inputs are all given already
 needs no nested search, as the plan so far computes the same. Any other subtask

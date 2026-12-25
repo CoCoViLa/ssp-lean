@@ -55,9 +55,9 @@ theorem read_total {σ : Store V α} : ∀ {vs : List V}, (∀ v ∈ vs, (σ v).
     obtain ⟨a, ha⟩ := Option.isSome_iff_exists.1 (h v List.mem_cons_self)
     exact ⟨a :: as, by simp [Store.read, ha, has], by simp [hl]⟩
 
-theorem Covers.assign {C : Ctx V} {σ : Store V α} (h : Covers C σ) {outs T : List V}
-    {as : List α} (hl : as.length = outs.length) :
-    Covers (C.extend outs T) (σ.assign outs as) := by
+theorem Covers.assign {C : Ctx V} {σ : Store V α} (h : Covers C σ) {outs new T : List V}
+    {as : List α} (hl : as.length = outs.length) (hn : new ⊆ outs) :
+    Covers (C.extend new T) (σ.assign outs as) := by
   intro v hv
   unfold Store.assign
   cases hσ : σ v with
@@ -65,7 +65,7 @@ theorem Covers.assign {C : Ctx V} {σ : Store V α} (h : Covers C σ) {outs T : 
   | none =>
     rcases Ctx.knows_extend.1 hv with hv | hv
     · have := h v hv; simp [hσ] at this
-    · exact lookup_zip_isSome hl hv
+    · exact lookup_zip_isSome hl (hn hv)
 
 theorem Covers.enter {C : Ctx V} {σ : Store V α} (h : Covers C σ) {X K : List V}
     {as : List α} (hl : as.length = X.length) : Covers (C.enter X K) (σ.enter X K as) := by
@@ -79,25 +79,26 @@ theorem Covers.enter {C : Ctx V} {σ : Store V α} (h : Covers C σ) {X K : List
     · simp_all
 
 mutual
-theorem eval_total {S : Spec V} {I : Interp V α} (hI : I.Total S) : ∀ (p : Plan V) {C D : Ctx V}
-    {σ : Store V α}, check S p C = some D → Covers C σ →
+theorem eval_total {S : Spec V} {I : Interp V α} (hI : I.Total S) : ∀ (p : Plan V) {G : List V}
+    {C D : Ctx V} {σ : Store V α}, check S G p C = some D → Covers C σ →
     ∃ σ', eval I p σ = some σ' ∧ Covers D σ'
-  | .nil, C, D, σ, h, hC => by
+  | .nil, _, C, D, σ, h, hC => by
     rw [check] at h; cases h; exact ⟨σ, by rw [eval], hC⟩
-  | .snoc p r bs, C, D, σ, h, hC => by
+  | .snoc p r bs, _, C, D, σ, h, hC => by
     obtain ⟨C', hp, hr, hi, hb, rfl⟩ := check_snoc h
     obtain ⟨σ', hσ', hC'⟩ := eval_total hI p hp hC
     obtain ⟨as, has, hasl⟩ := read_total (σ := σ') fun a ha => hC' a (hi a ha)
     obtain ⟨res, hres, hresl⟩ := hI r hr _ as (evalBodies_total hI bs hb hC') hasl
-    exact ⟨σ'.assign r.outs res, by rw [eval]; simp [hσ', has, hres], hC'.assign hresl⟩
+    exact ⟨σ'.assign r.outs res, by rw [eval]; simp [hσ', has, hres], 
+      hC'.assign hresl fun _ hv => (List.mem_filter.1 hv).1⟩
 
 theorem evalBodies_total {S : Spec V} {I : Interp V α} (hI : I.Total S) : ∀ (bs : Bodies V)
-    {ss : List (Subtask V)} {C : Ctx V} {σ : Store V α}, checkBodies S bs ss C = true →
-    Covers C σ → AllTotal ss (evalBodies I bs ss σ)
-  | .nil, [], _, _, _, _ => by simp [evalBodies, AllTotal]
-  | .nil, _ :: _, _, _, h, _ => by simp [checkBodies] at h
-  | .cons _ _ _, [], _, _, h, _ => by simp [checkBodies] at h
-  | .cons K p bs, s :: ss, C, σ, h, hC => by
+    {ss : List (Subtask V)} {G : List V} {C : Ctx V} {σ : Store V α},
+    checkBodies S G bs ss C = true → Covers C σ → AllTotal ss (evalBodies I bs ss σ)
+  | .nil, [], _, _, _, _, _ => by simp [evalBodies, AllTotal]
+  | .nil, _ :: _, _, _, _, h, _ => by simp [checkBodies] at h
+  | .cons _ _ _, [], _, _, _, h, _ => by simp [checkBodies] at h
+  | .cons K p bs, s :: ss, _, C, σ, h, hC => by
     obtain ⟨_, ⟨D, hp, ho⟩, hbs⟩ := checkBodies_cons h
     rw [evalBodies]
     refine ⟨fun as hl => ?_, evalBodies_total hI bs hbs hC⟩
